@@ -1,6 +1,0 @@
-{
-    "nrf-connect.applications": [
-        "${workspaceFolder}\\threads"
-    ],
-    "cmake.sourceDirectory": "C:/Users/tomro/Desktop/VsCode/CTD/threads"
-}
