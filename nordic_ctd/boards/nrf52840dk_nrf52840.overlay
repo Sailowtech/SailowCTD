@@ -1,6 +1,10 @@
 //How to Add or Modify Sensor
 //You can configure it here or in the devicetree visual editor
 
+#include <zephyr/dt-bindings/i2c/i2c.h>
+
+
+
 //Aliases
 / {
 	aliases {
@@ -13,37 +17,40 @@
 
 
 //DO NOT MODIFY : Clear the PIN Attribution
-/delete-node/ &uart0_default;
-/delete-node/ &uart0_sleep;
+
 /delete-node/ &uart1_default;
 /delete-node/ &uart1_sleep;
 
-
-
-/delete-node/ &spi0_default;
-/delete-node/ &spi0_sleep;
 /delete-node/ &spi1_default;
 /delete-node/ &spi1_sleep;
-/delete-node/ &spi3_default;
-/delete-node/ &spi3_sleep;
+
+&uart0{
+	status="disabled";
+};
+
 &spi3 {
+    	status = "disabled";
     /delete-property/ cs-gpios;
 };
 
-/delete-node/ &button0;
-/delete-node/ &button1;
-/delete-node/ &button2;
-/delete-node/ &button3;
+&qspi{
+	status="disabled";
+};
 
-/delete-node/ &led0;
-/delete-node/ &led1;
-/delete-node/ &led2;
-/delete-node/ &led3;
+&pwm0{
+	status="disabled";
+};
 
 
 
-/delete-node/ &qspi;
-/delete-node/ &pwm0;
+
+
+
+
+
+
+
+
 //
 
 
