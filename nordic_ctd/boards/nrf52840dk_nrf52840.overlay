@@ -1,0 +1,16 @@
+/ {
+    aliases {
+        ctd-i2c   = &i2c0;
+        ctd-bar30 = &bar30;
+    };
+};
+
+&i2c0 {
+    status = "okay";
+    clock-frequency = <I2C_BITRATE_STANDARD>;
+
+    bar30: bar30@76 {  
+        compatible = "meas,ms5837-30ba";
+        reg = <0x76>;
+    };
+};
