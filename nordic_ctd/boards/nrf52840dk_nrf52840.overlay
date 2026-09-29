@@ -1,37 +1,16 @@
-//How to Add or Modify Sensor
-//You can configure it here or in the devicetree visual editor
-
-
-
-
-
-//Aliases
-/ {
-	aliases {
-		ctd-i2c = &i2c0;
-		ctd-bar30 = &bar30;
-		sensor-uart = &uart1;
-		spi-sensor = &spi1;
-	};
-};
-
-
+//************/
 //DO NOT MODIFY : Clear the PIN Attribution
 
+
+
+
+/delete-node/ &uart0_default;
+/delete-node/ &uart0_sleep;
 /delete-node/ &uart1_default;
 /delete-node/ &uart1_sleep;
 
-/delete-node/ &spi1_default;
-/delete-node/ &spi1_sleep;
 
-&uart0{
-	status="disabled";
-};
 
-&spi3 {
-    	status = "disabled";
-    /delete-property/ cs-gpios;
-};
 
 &qspi{
 	status="disabled";
@@ -41,6 +20,35 @@
 	status="disabled";
 };
 
+//************/
+
+
+
+
+
+
+/*  MODIFY :
+
+How to Add or Modify Sensor
+You can configure it here or in the devicetree visual editor
+
+*/
+
+
+/*Aliases
+If your aliase name have an (-) in it, you have to replace it by an (_) when you use
+in DT_ALIAS(aliase)
+
+*/
+/ {
+	aliases {
+		ctd-i2c = &i2c0;
+		ctd-bar30 = &bar30;
+		sensor-uart0 = &uart0;
+		sensor-uart1 = &uart1;
+		spi-sensor = &spi1;
+	};
+};
 
 
 
@@ -48,38 +56,54 @@
 
 
 
-
-
-
-//
 
 
 
 //Pin control : Which mode on which pin ?
 &pinctrl {
+
+	/* --- UART0 --- */
+	uart0_default: uart0_default {
+		group1 {
+			psels = <NRF_PSEL(UART_TX, 0,0)>,
+					<NRF_PSEL(UART_RX, 0, 1)>;
+		};
+	};
+
+	uart0_sleep: uart0_sleep {
+		group1 {
+			psels = <NRF_PSEL(UART_TX, 0, 0)>,
+					<NRF_PSEL(UART_RX, 0, 1)>;
+			low-power-enable;
+		};
+	};
+
+
 	/* --- UART1 --- */
 	uart1_default: uart1_default {
 		group1 {
-			psels = <NRF_PSEL(UART_TX, 1, 10)>,
-				<NRF_PSEL(UART_RX, 1, 11)>;
+			psels = <NRF_PSEL(UART_TX, 0, 2)>,
+					<NRF_PSEL(UART_RX, 0, 3)>;
 		};
 	};
 
 	uart1_sleep: uart1_sleep {
 		group1 {
-			psels = <NRF_PSEL(UART_TX, 1, 10)>,
-				<NRF_PSEL(UART_RX, 1, 11)>;
+			psels = <NRF_PSEL(UART_TX, 0, 2)>,
+					<NRF_PSEL(UART_RX, 0, 3)>;
 			low-power-enable;
 		};
 	};
 
+
+
 	/* --- I2C0 --- */
 	i2c0_default: i2c0_default {
 		group1 {
-			/* Remplace (0, 26) et (0, 27) par tes broches SDA et SCL réelles (Port, Pin) */
+
 			psels = <NRF_PSEL(TWIM_SDA, 0, 26)>,
 				<NRF_PSEL(TWIM_SCL, 0, 27)>;
-			/* Optionnel : active les résistances de pull-up internes du nRF si ta carte n'en a pas d'externes */
+			
 			bias-pull-up;
 		};
 	};
@@ -92,25 +116,14 @@
 		};
 	};
 
-	/* --- SPI1 (Pont SPI -> UART) --- */
-	spi1_default: spi1_default {
-		group1 {
-			/* Adapte les broches (Port, Pin) selon ton câblage physique */
-			psels = <NRF_PSEL(SPIM_SCK, 1, 0)>,
-				<NRF_PSEL(SPIM_MOSI, 1, 1)>,
-				<NRF_PSEL(SPIM_MISO, 1, 2)>;
-		};
-	};
 
-	spi1_sleep: spi1_sleep {
-		group1 {
-			psels = <NRF_PSEL(SPIM_SCK, 1, 0)>,
-				<NRF_PSEL(SPIM_MOSI, 1, 1)>,
-				<NRF_PSEL(SPIM_MISO, 1, 2)>;
-			low-power-enable;
-		};
-	};
+
 };
+
+
+
+
+
 
 //I2C configuration : Adress of each sensor on the bus
 &i2c0 {
@@ -126,7 +139,22 @@
 	};
 };
 
+
+
+
 //UART configuration
+
+&uart0 {
+	status = "okay";
+	current-speed = <38400>;
+	parity = "none";
+    stop-bits = "1";
+    data-bits = <8>;
+	pinctrl-0 = <&uart0_default>;
+	pinctrl-1 = <&uart0_sleep>;
+	pinctrl-names = "default", "sleep";
+};
+
 &uart1 {
 	status = "okay";
 	current-speed = <38400>;
@@ -138,24 +166,4 @@
 	pinctrl-names = "default", "sleep";
 };
 
-/* --- Node SPI1 --- */
-&spi1 {
-	status = "okay";
-	pinctrl-0 = <&spi1_default>;
-	pinctrl-1 = <&spi1_sleep>;
-	pinctrl-names = "default", "sleep";
-
-	/* Gestion de la broche Chip Select (CS) par GPIO basique */
-	cs-gpios = <&gpio0 31 GPIO_ACTIVE_LOW>;
-
-	/* Exemple de déclaration du module convertisseur SPI -> Dual UART (ex: famille MAX310x / SC16IS) */
-	spi_uart_bridge: spi_uart@0 {
-		compatible = "spi-device"; /* Remplace par le compatible exact de ton driver/module s'il existe dans Zephyr */
-		reg = <0>;                 /* Index du Chip Select (correspond au 1er élément de cs-gpios) */
-		spi-max-frequency = <4000000>; /* Fréquence de bus SPI en Hz (ex: 4 MHz) */
-
-		/* Broche d'interruption venant du module SPI-UART pour notifier le nRF */
-		int-gpios = <&gpio0 17 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
-	};
-};
 
