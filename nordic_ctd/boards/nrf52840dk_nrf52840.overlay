@@ -9,30 +9,54 @@
 };
 
 
-//I2C re-configuration
-&i2c0 {
-    status = "okay";
-    clock-frequency = <I2C_BITRATE_STANDARD>;
-
-    bar30: bar30@76 {   //Adding the bar30 on the bus I2C
-        compatible = "meas,ms5837-30ba";
-        reg = <0x76>;
-    };
-};
-
 &pinctrl {
+    /* --- UART1 --- */
     uart1_default: uart1_default {
         group1 {
-            psels = <NRF_PSEL(UART_TX, 1, 1)>,
-                    <NRF_PSEL(UART_RX, 1, 2)>;
+            psels = <NRF_PSEL(UART_TX, 1, 10)>,
+                    <NRF_PSEL(UART_RX, 1, 11)>;
         };
     };
     uart1_sleep: uart1_sleep {
         group1 {
-            psels = <NRF_PSEL(UART_TX, 1, 1)>,
-                    <NRF_PSEL(UART_RX, 1, 2)>;
+            psels = <NRF_PSEL(UART_TX, 1, 10)>,
+                    <NRF_PSEL(UART_RX, 1, 11)>;
             low-power-enable;
         };
+    };
+
+    /* --- I2C0 --- */
+    i2c0_default: i2c0_default {
+        group1 {
+            /* Remplace (0, 26) et (0, 27) par tes broches SDA et SCL réelles (Port, Pin) */
+            psels = <NRF_PSEL(TWIM_SDA, 0, 26)>,
+                    <NRF_PSEL(TWIM_SCL, 0, 27)>;
+            /* Optionnel : active les résistances de pull-up internes du nRF si ta carte n'en a pas d'externes */
+            bias-pull-up;
+        };
+    };
+    i2c0_sleep: i2c0_sleep {
+        group1 {
+            psels = <NRF_PSEL(TWIM_SDA, 0, 26)>,
+                    <NRF_PSEL(TWIM_SCL, 0, 27)>;
+            low-power-enable;
+        };
+    };
+};
+
+
+
+
+&i2c0 {
+    status = "okay";
+    pinctrl-0 = <&i2c0_default>;
+    pinctrl-1 = <&i2c0_sleep>;
+    pinctrl-names = "default", "sleep";
+    clock-frequency = <I2C_BITRATE_STANDARD>;
+
+    bar30: bar30@76 {
+        compatible = "meas,ms5837-30ba";
+        reg = <0x76>;
     };
 };
 
