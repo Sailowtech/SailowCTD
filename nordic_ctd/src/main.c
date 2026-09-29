@@ -1,92 +1,66 @@
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
-#include <zephyr/drivers/i2c.h>
-#include <zephyr/drivers/sensor.h>
-#include <stdlib.h>
+#include <zephyr/drivers/uart.h>
+#include <zephyr/sys/printk.h>
 
-#define BAR30_PERIOD_MS  100
-#define EZO_DELAY_MS     1000   /* > temps de conversion (600 ms à 1,2 s) */
+#define MSG_SIZE 64
 
-static const struct device *i2c_dev = DEVICE_DT_GET(DT_ALIAS(ctd_i2c));
-static const struct device *bar30   = DEVICE_DT_GET(DT_ALIAS(ctd_bar30));
+static const struct device *const uart = DEVICE_DT_GET(DT_ALIAS(sensor_uart));
 
-typedef struct {
-    const char *name;
-    uint8_t     addr;
-    bool        pending;
-    int64_t     t_cmd;
-} ezo_t;
+K_MSGQ_DEFINE(rx_q, MSG_SIZE, 10, 4);
 
-static ezo_t ezo[] = {
-    { "EC",  0x64 },
-    { "RTD", 0x66 },
-    { "DO",  0x61 },
-};
+static char rx_buf[MSG_SIZE];
+static int rx_pos;
 
-/* ---- Bar30 ---- */
-static void bar30_read(void)
+/* ISR : assemble les octets reçus en lignes terminées par \r ou \n */
+static void uart_cb(const struct device *dev, void *user_data)
 {
-    struct sensor_value p, t;
+    uint8_t c;
 
-    if (sensor_sample_fetch(bar30) < 0) return;
-    sensor_channel_get(bar30, SENSOR_CHAN_PRESS, &p);
-    sensor_channel_get(bar30, SENSOR_CHAN_AMBIENT_TEMP, &t);
-    printk("[BAR30] P=%.3f kPa  T=%.2f C\n",
-           sensor_value_to_double(&p), sensor_value_to_double(&t));
-}
+    if (!uart_irq_update(dev) || !uart_irq_rx_ready(dev)) {
+        return;
+    }
 
-/* ---- EZO : machine à états non bloquante ---- */
-static void ezo_step(ezo_t *e)
-{
-    int64_t now = k_uptime_get();
-
-    if (!e->pending) {
-        uint8_t cmd[] = { 'R' };
-        if (i2c_write(i2c_dev, cmd, sizeof(cmd), e->addr) == 0) {
-            e->t_cmd = now;
-            e->pending = true;
+    while (uart_fifo_read(dev, &c, 1) == 1) {
+        if ((c == '\n' || c == '\r') && rx_pos > 0) {
+            rx_buf[rx_pos] = '\0';
+            k_msgq_put(&rx_q, rx_buf, K_NO_WAIT);
+            rx_pos = 0;
+        } else if (rx_pos < MSG_SIZE - 1 && c != '\n' && c != '\r') {
+            rx_buf[rx_pos++] = c;
         }
-    } else if (now - e->t_cmd >= EZO_DELAY_MS) {
-        uint8_t buf[16] = {0};
-        if (i2c_read(i2c_dev, buf, sizeof(buf), e->addr) == 0 && buf[0] == 1) {
-            printk("[EZO-%s] %.3f\n", e->name, atof((char *)&buf[1]));
-        }
-        e->pending = false;
     }
 }
 
-/* ---- Thread acquisition ---- */
-#define STACK_SZ 2048
-K_THREAD_STACK_DEFINE(acquire_stack, STACK_SZ);
-static struct k_thread acquire_thr;
-
-static void acquire_task(void *a, void *b, void *c)
+/* Envoi d'une commande (si le capteur fonctionne en question/réponse) */
+static void send_cmd(const char *cmd)
 {
-    int64_t t_bar30 = 0;
-
-    while (1) {
-        int64_t now = k_uptime_get();
-
-        if (now - t_bar30 >= BAR30_PERIOD_MS) {
-            bar30_read();
-            t_bar30 = now;
-        }
-        for (int i = 0; i < ARRAY_SIZE(ezo); i++) {
-            ezo_step(&ezo[i]);
-        }
-        k_msleep(10);
+    for (; *cmd; cmd++) {
+        uart_poll_out(uart, *cmd);
     }
+    uart_poll_out(uart, '\r');
 }
 
 int main(void)
 {
-    if (!device_is_ready(i2c_dev) || !device_is_ready(bar30)) {
-        printk("I2C ou Bar30 non prêt\n");
-        return -1;
+    char line[MSG_SIZE];
+
+    if (!device_is_ready(uart)) {
+        printk("UART non prêt\n");
+        return 0;
     }
 
-    k_thread_create(&acquire_thr, acquire_stack, STACK_SZ,
-                    acquire_task, NULL, NULL, NULL, 5, 0, K_NO_WAIT);
-    k_thread_name_set(&acquire_thr, "acquire");
-    return 0;
+    uart_irq_callback_user_data_set(uart, uart_cb, NULL);
+    uart_irq_rx_enable(uart);
+
+    /* send_cmd("...");  // à décommenter si le capteur attend une requête */
+
+    while (1) {
+        if (k_msgq_get(&rx_q, line, K_SECONDS(5)) == 0) {
+            printk("RX: %s\n", line);
+            /* TODO : parser la trame (sscanf / strtof) selon le protocole */
+        } else {
+            printk("Timeout : aucune donnée reçue\n");
+        }
+    }
 }
