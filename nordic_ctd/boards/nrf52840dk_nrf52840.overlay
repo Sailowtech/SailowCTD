@@ -1,14 +1,25 @@
 
-//Aliases for
+//How to Add or Modify Sensor
+
+
+
+
+
+
+
+//Aliases
 / {
     aliases {
         ctd-i2c   = &i2c0;
         ctd-bar30 = &bar30;
 	sensor-uart = &uart1;
+	spi-sensor=&spi1;
     };
 };
 
 
+
+//Pin control : Which mode on which pin ?
 &pinctrl {
     /* --- UART1 --- */
     uart1_default: uart1_default {
@@ -42,11 +53,29 @@
             low-power-enable;
         };
     };
+
+    /* --- SPI1 (Pont SPI -> UART) --- */
+    spi1_default: spi1_default {
+        group1 {
+            /* Adapte les broches (Port, Pin) selon ton câblage physique */
+            psels = <NRF_PSEL(SPIM_SCK, 2, 13)>,
+                    <NRF_PSEL(SPIM_MOSI, 2, 14)>,
+                    <NRF_PSEL(SPIM_MISO, 2, 15)>;
+        };
+    };
+    spi1_sleep: spi1_sleep {
+        group1 {
+            psels = <NRF_PSEL(SPIM_SCK, 2, 13)>,
+                    <NRF_PSEL(SPIM_MOSI, 2, 14)>,
+                    <NRF_PSEL(SPIM_MISO, 2, 15)>;
+            low-power-enable;
+        };
+    };
 };
 
 
 
-
+//I2C configuration : Adress of each sensor on the bus
 &i2c0 {
     status = "okay";
     pinctrl-0 = <&i2c0_default>;
@@ -60,10 +89,32 @@
     };
 };
 
+//UART configuration
 &uart1 {
     status = "okay";
     current-speed = <9600>;   /* à vérifier dans la doc de la carte */
     pinctrl-0 = <&uart1_default>;
     pinctrl-1 = <&uart1_sleep>;
     pinctrl-names = "default", "sleep";
+};
+
+/* --- Node SPI1 --- */
+&spi1 {
+    status = "okay";
+    pinctrl-0 = <&spi1_default>;
+    pinctrl-1 = <&spi1_sleep>;
+    pinctrl-names = "default", "sleep";
+
+    /* Gestion de la broche Chip Select (CS) par GPIO basique */
+    cs-gpios = <&gpio0 16 GPIO_ACTIVE_LOW>;
+
+    /* Exemple de déclaration du module convertisseur SPI -> Dual UART (ex: famille MAX310x / SC16IS) */
+    spi_uart_bridge: spi_uart@0 {
+        compatible = "spi-device"; /* Remplace par le compatible exact de ton driver/module s'il existe dans Zephyr */
+        reg = <0>;                 /* Index du Chip Select (correspond au 1er élément de cs-gpios) */
+        spi-max-frequency = <4000000>; /* Fréquence de bus SPI en Hz (ex: 4 MHz) */
+
+        /* Broche d'interruption venant du module SPI-UART pour notifier le nRF */
+        int-gpios = <&gpio0 17 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+    };
 };
