@@ -1,7 +1,7 @@
 //How to Add or Modify Sensor
 //You can configure it here or in the devicetree visual editor
 
-#include <zephyr/dt-bindings/i2c/i2c.h>
+
 
 
 
@@ -129,7 +129,10 @@
 //UART configuration
 &uart1 {
 	status = "okay";
-	current-speed = <9600>;   /* à vérifier dans la doc de la carte */
+	current-speed = <38400>;
+	parity = "none";
+    stop-bits = "1";
+    data-bits = <8>;
 	pinctrl-0 = <&uart1_default>;
 	pinctrl-1 = <&uart1_sleep>;
 	pinctrl-names = "default", "sleep";
