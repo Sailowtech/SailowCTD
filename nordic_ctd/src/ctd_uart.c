@@ -3,45 +3,26 @@
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
 #include <zephyr/drivers/uart.h>
-#include <zephyr/console/console.h>
 #include <zephyr/sys/ring_buffer.h>
 #include <zephyr/sys/printk.h>
 #include <stdio.h>
 #include <string.h>
 
 #define STACK_SZ  2048
-#define INPUT_MAX 64
-
+#define SEND_MAX  80
 
 RING_BUF_DECLARE(rx_ring, 1024);
 static const struct device *ctd_uart = DEVICE_DT_GET(DT_ALIAS(sensor_uart1));
 
+/* File des lignes complètes reçues (4 lignes max), lue par main */
+K_MSGQ_DEFINE(line_q, CTD_LINE_MAX, 4, 1);
 
-
-
-/* Prototype of function */
+/* Prototypes */
 static void rx_task(void *a, void *b, void *c);
-static void uart_cb(const struct device *dev, void *user_data);
-static uint8_t checksum(const char *s, size_t len);
-static void send_bytes(const char *s, size_t len);
 
 
-
-/* 
- * Macro Zephyr qui :
- * 1. Alloue la stack de 2048 octets
- * 2. Crée la structure du thread (nommé 'rx_thr')
- * 3. Le thread est créé dans un état suspendu.
- * 4.k_thread_start(&rx_thr) plus tard pour le démarrer.
- */
-K_THREAD_DEFINE(rx_thr, STACK_SZ, rx_task, NULL, NULL, NULL, 5, 0,-1);
-
-
-
-
-
-
-
+/* Thread RX créé suspendu, démarré dans ctd_uart_init() */
+K_THREAD_DEFINE(rx_thr, STACK_SZ, rx_task, NULL, NULL, NULL, 5, 0, -1);
 
 /* ISR : transfert des données reçues vers le ring buffer */
 static void uart_cb(const struct device *dev, void *user_data)
@@ -60,7 +41,7 @@ static void uart_cb(const struct device *dev, void *user_data)
     }
 }
 
-/* Thread d'affichage : dépile le ring buffer et affiche tout le contenu RX */
+/* Thread RX : dépile le ring buffer, affiche le RX brut, envoie chaque ligne à main */
 static void rx_task(void *a, void *b, void *c)
 {
     ARG_UNUSED(a);
@@ -68,6 +49,8 @@ static void rx_task(void *a, void *b, void *c)
     ARG_UNUSED(c);
 
     uint8_t buf[16];
+    char line[CTD_LINE_MAX];
+    size_t lpos = 0;
     bool in_rx = false;
 
     while (1) {
@@ -87,8 +70,14 @@ static void rx_task(void *a, void *b, void *c)
             } else if (ch == '\n') {
                 printk("<LF>\n");
                 in_rx = false;
+                line[lpos] = '\0';
+                k_msgq_put(&line_q, line, K_NO_WAIT);   /* ligne perdue si file pleine */
+                lpos = 0;
             } else if (ch >= 32 && ch < 127) {
                 printk("%c", ch);
+                if (lpos < CTD_LINE_MAX - 1) {
+                    line[lpos++] = (char)ch;
+                }
             } else {
                 printk("<%02X>", ch);
             }
@@ -96,7 +85,7 @@ static void rx_task(void *a, void *b, void *c)
     }
 }
 
-/* Calcul du checksum : somme des octets, complément à 1, octet de poids faible */
+/* Checksum : somme des octets, complément à 1, octet de poids faible */
 static uint8_t checksum(const char *s, size_t len)
 {
     uint32_t sum = 0;
@@ -114,73 +103,54 @@ static void send_bytes(const char *s, size_t len)
     }
 }
 
-static void send_line(const char *line)
+void ctd_uart_send(const char *cmd)
 {
-    char out[INPUT_MAX + 16];
+    char out[SEND_MAX + 16];
     int n;
 
-    if (line[0] == '!') {
-        /* Ex: "!spts" -> "spts,09,\r\n" */
-        n = snprintf(out, sizeof(out), "%s,", line + 1);
-        n += snprintf(out + n, sizeof(out) - n, "%02X,",
-                      checksum(out, n));
+    k_msgq_purge(&line_q);   /* oublie les anciennes réponses non lues */
+
+    if (cmd[0] == '!') {
+        /* Ex: "!tdo" -> "tdo,8C,\r\n" */
+        n = snprintf(out, sizeof(out), "%s,", cmd + 1);
+        n += snprintf(out + n, sizeof(out) - n, "%02X,", checksum(out, n));
     } else {
-        n = snprintf(out, sizeof(out), "%s", line);
+        n = snprintf(out, sizeof(out), "%s", cmd);
     }
     printk("TX: %s<CR><LF>\n", out);
     n += snprintf(out + n, sizeof(out) - n, "\r\n");
     send_bytes(out, n);
 }
 
-int ctd_uart_terminal_start(void)
+int ctd_uart_read_line(char *buf, size_t size, k_timeout_t timeout)
 {
-    char line[INPUT_MAX];
-    size_t pos = 0;
+    char tmp[CTD_LINE_MAX];
+    int ret = k_msgq_get(&line_q, tmp, timeout);
 
+    if (ret != 0) {
+        return ret;
+    }
+    strncpy(buf, tmp, size - 1);
+    buf[size - 1] = '\0';
+    return 0;
+}
+
+int ctd_uart_init(void)
+{
     if (!device_is_ready(ctd_uart)) {
         printk("UART capteur non pret\n");
         return -ENODEV;
     }
 
-    console_init();
-
-    /* 1. On configure l'interruption UART */
     uart_irq_callback_user_data_set(ctd_uart, uart_cb, NULL);
     uart_irq_rx_enable(ctd_uart);
-
-    /* 2. On démarre explicitement le thread ici */
     k_thread_start(rx_thr);
 
-    
-
-    
-
-    printk("Terminal ACTD-OEMR. Tape un message + Entree.\n");
-    printk("  texte normal : envoye tel quel + CR LF\n");
-    printk("  !spts        : ajoute le checksum automatiquement\n> ");
-
-    while (1) {
-        int c = console_getchar();
-
-        if (c < 0) {
-            continue;
-        }
-        if (c == '\r' || c == '\n') {
-            printk("\n");
-            if (pos > 0) {
-                line[pos] = '\0';
-                send_line(line);
-                pos = 0;
-            }
-            printk("> ");
-        } else if ((c == 0x08 || c == 0x7F) && pos > 0) {
-            pos--;
-            printk("\b \b");
-        } else if (c >= 32 && c < 127 && pos < INPUT_MAX - 1) {
-            line[pos++] = (char)c;
-            printk("%c", c);
-        }
-    }
-
     return 0;
+}
+
+void ctd_uart_stop(void)
+{
+    uart_irq_rx_disable(ctd_uart);
+    k_thread_abort(rx_thr);
 }
