@@ -55,6 +55,8 @@ static const struct sensor_cmd cmds[] = {
 
 static const struct sensor_profile profile = {
     .name = "RINKO FT",
+    .eol = "\r\n",
+    .checksum = CHECKSUM_SUM_COMPLEMENT,
     .cmds = cmds,
     .n_cmds = ARRAY_SIZE(cmds),
 };

@@ -2,6 +2,7 @@
 #define SENSOR_PROFILE_H
 
 #include <stdint.h>
+#include "../protocols/checksum.h"
 
 /*
  * Description d'un champ de réponse (un "HEX" de la trame).
@@ -31,6 +32,8 @@ struct sensor_cmd {
 /* Profil complet d'un capteur */
 struct sensor_profile {
     const char *name;
+    const char *eol;                 /* fin de ligne : "\r\n", "\r" ou "\n" */
+    enum checksum_type checksum;     /* CHECKSUM_NONE si le capteur n'en utilise pas */
     const struct sensor_cmd *cmds;
     uint8_t n_cmds;
 };

@@ -1,0 +1,106 @@
+#include "protocol.h"
+#include "checksum.h"
+#include "ctd_uart.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static const char hexdig[] = "0123456789ABCDEF";
+
+/* Construit la trame à envoyer. Retourne sa longueur, 0 si trop longue. */
+static size_t build_request(const struct sensor_profile *p, const char *cmd,
+                            char *out, size_t size)
+{
+    size_t n = strlen(cmd);
+    size_t eol_len = strlen(p->eol);
+    bool cs = (p->checksum != CHECKSUM_NONE);
+
+    if (n + (cs ? 4 : 0) + eol_len + 1 > size) {
+        return 0;
+    }
+    memcpy(out, cmd, n);
+    if (cs) {
+        out[n++] = ',';
+        uint8_t v = checksum_compute(p->checksum, out, n);   /* couvre "cmd," */
+        out[n++] = hexdig[v >> 4];
+        out[n++] = hexdig[v & 0x0F];
+        out[n++] = ',';
+    }
+    memcpy(out + n, p->eol, eol_len);
+    return n + eol_len;
+}
+
+int protocol_send(const struct sensor_profile *p, const char *cmd)
+{
+    char frame[PROTO_LINE_MAX];
+    size_t n = build_request(p, cmd, frame, sizeof(frame));
+
+    if (n == 0) {
+        return -EMSGSIZE;
+    }
+    ctd_uart_flush_rx();
+    ctd_uart_write((const uint8_t *)frame, n);
+    return 0;
+}
+
+static int hex_digit(char c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    return -1;
+}
+
+/* Vérifie "....,CS," et retire ",CS," de la ligne. */
+static int check_and_strip(const struct sensor_profile *p, char *line, size_t len)
+{
+    if (p->checksum == CHECKSUM_NONE) {
+        return 0;
+    }
+    if (len < 4 || line[len - 1] != ',' || line[len - 4] != ',') {
+        return -EBADMSG;
+    }
+    int hi = hex_digit(line[len - 3]);
+    int lo = hex_digit(line[len - 2]);
+
+    if (hi < 0 || lo < 0) {
+        return -EBADMSG;
+    }
+    /* le checksum couvre tout jusqu'à la virgule avant CS incluse */
+    if (checksum_compute(p->checksum, line, len - 3) != (uint8_t)((hi << 4) | lo)) {
+        return -EBADMSG;
+    }
+    line[len - 4] = '\0';
+    return 0;
+}
+
+int protocol_read_line(const struct sensor_profile *p, char *line, size_t size,
+                       k_timeout_t timeout)
+{
+    size_t eol_len = strlen(p->eol);
+    char end_ch = (eol_len > 0) ? p->eol[eol_len - 1] : '\n';
+    k_timepoint_t end = sys_timepoint_calc(timeout);
+    size_t len = 0;
+
+    while (1) {
+        uint8_t b;
+
+        if (ctd_uart_read(&b, 1, sys_timepoint_timeout(end)) == 0) {
+            return -ETIMEDOUT;
+        }
+        if (b == (uint8_t)end_ch) {
+            if (len == 0) {
+                continue;            /* ligne vide : on ignore */
+            }
+            break;
+        }
+        if (b == '\r' || b == '\n') {
+            continue;
+        }
+        if (len < size - 1) {
+            line[len++] = (char)b;
+        }
+    }
+    line[len] = '\0';
+    return check_and_strip(p, line, len);
+}

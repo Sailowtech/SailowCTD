@@ -2,46 +2,11 @@
 #include <zephyr/console/console.h>
 #include <zephyr/sys/printk.h>
 #include "protocols/ctd_uart.h"
+#include "sensors/sensor_profile.h"
+#include "protocols/protocol.h"
 #include "conversion.h"
- 
+
 #define CMD_MAX 64
-
-static size_t read_user_line(char *buf, size_t size);
-
-int main(void)
-{
-    char cmd[CMD_MAX];
-    char resp[CTD_LINE_MAX];
-    int ret;
-
-    console_init();
-
-    ret = ctd_uart_init();
-    if (ret < 0) {
-        return ret;
-    }
-
-    printk("Terminal ACTD-OEMR.\n");
-    printk("  texte normal : envoye tel quel + CR LF\n");
-    printk("  !tdo         : ajoute le checksum automatiquement\n");
-
-    while (1) {
-        printk("> ");
-        if (read_user_line(cmd, sizeof(cmd)) == 0) {
-            continue;
-        }
-
-        ctd_uart_send(cmd);
-
-        /* 10 s : le capteur met ~5 s à répondre s'il sort de veille */
-        if (ctd_uart_read_line(resp, sizeof(resp), K_SECONDS(10)) == 0) {
-            conversion_parse_response(resp);
-        } else {
-            printk("Pas de reponse (timeout)\n");
-        }
-    }
-}
-
 
 /* Lit une ligne au clavier (avec écho et backspace). Retourne la longueur. */
 static size_t read_user_line(char *buf, size_t size)
@@ -64,6 +29,49 @@ static size_t read_user_line(char *buf, size_t size)
         } else if (c >= 32 && c < 127 && pos < size - 1) {
             buf[pos++] = (char)c;
             printk("%c", c);
+        }
+    }
+}
+
+int main(void)
+{
+    const struct sensor_profile *p = active_sensor;
+    char cmd[CMD_MAX];
+    char resp[PROTO_LINE_MAX];
+    int ret;
+
+    console_init();
+
+    ret = ctd_uart_init();
+    if (ret < 0) {
+        printk("UART capteur non pret\n");
+        return ret;
+    }
+
+    printk("Capteur : %s\n", p->name);
+    printk("Tape une commande (ex: tdo). Checksum et fin de ligne ajoutes automatiquement.\n");
+
+    while (1) {
+        printk("> ");
+        if (read_user_line(cmd, sizeof(cmd)) == 0) {
+            continue;
+        }
+
+        ret = protocol_send(p, cmd);
+        if (ret < 0) {
+            printk("Commande trop longue\n");
+            continue;
+        }
+
+        /* 10 s : le capteur met ~5 s a repondre s'il sort de veille */
+        ret = protocol_read_line(p, resp, sizeof(resp), K_SECONDS(10));
+        if (ret == -ETIMEDOUT) {
+            printk("Pas de reponse (timeout)\n");
+        } else if (ret == -EBADMSG) {
+            printk("RX: %s\n  ! checksum invalide\n", resp);
+        } else if (ret == 0) {
+            printk("RX: %s\n", resp);
+            conversion_parse_response(resp);
         }
     }
 }

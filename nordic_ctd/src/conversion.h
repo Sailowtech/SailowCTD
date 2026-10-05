@@ -2,9 +2,9 @@
 #define CONVERSION_H
 
 /*
- * Analyse une réponse complète du capteur (sans CR/LF), ex. "tdo,1A2B,0FA0,5C,"
- * Vérifie le checksum, retrouve la commande dans le profil actif (active_sensor),
- * convertit chaque champ et affiche le résultat.
+ * Convertit et affiche une réponse déjà validée par protocol_read_line(),
+ * ex. "tdo,1A2B,0FA0" (sans checksum ni fin de ligne).
+ * Retrouve la commande dans le profil actif (active_sensor) et convertit chaque champ.
  */
 void conversion_parse_response(const char *line);
 

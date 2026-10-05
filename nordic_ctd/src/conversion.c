@@ -9,17 +9,6 @@
 #define CONV_LINE_MAX 96
 #define MAX_FIELDS    16
 
-/* Checksum : somme des octets, complément à 1, octet de poids faible */
-static uint8_t checksum(const char *s, size_t len)
-{
-    uint32_t sum = 0;
-
-    for (size_t i = 0; i < len; i++) {
-        sum += (uint8_t)s[i];
-    }
-    return (uint8_t)(~sum & 0xFF);
-}
-
 /* Hex -> entier. Retourne false si caractère invalide */
 static bool hex_to_u32(const char *s, size_t len, uint32_t *out)
 {
@@ -37,20 +26,6 @@ static bool hex_to_u32(const char *s, size_t len, uint32_t *out)
     }
     *out = v;
     return true;
-}
-
-/* Vérifie le checksum d'une réponse "cmd,HEX,...,CS," */
-static bool check_rx_checksum(const char *line, size_t len)
-{
-    uint32_t cs;
-
-    if (len < 4 || line[len - 1] != ',' || line[len - 4] != ',') {
-        return false;
-    }
-    if (!hex_to_u32(line + len - 3, 2, &cs)) {
-        return false;
-    }
-    return checksum(line, len - 3) == (uint8_t)cs;
 }
 
 /* Écrit val/div avec 'dec' décimales dans out (sans float) */
@@ -101,7 +76,7 @@ void conversion_parse_response(const char *raw_line)
     const struct sensor_profile *p = active_sensor;
     const struct sensor_cmd *cmd = NULL;
     char line[CONV_LINE_MAX];
-    char *tok[MAX_FIELDS + 2];
+    char *tok[MAX_FIELDS + 1];
     char *save;
     int nt = 0;
     size_t len = strlen(raw_line);
@@ -109,23 +84,19 @@ void conversion_parse_response(const char *raw_line)
     if (len == 0) {
         return;
     }
-    if (!check_rx_checksum(raw_line, len)) {
-        printk("  ! checksum invalide ou trame incomplete\n");
-        return;
-    }
 
     strncpy(line, raw_line, sizeof(line) - 1);
     line[sizeof(line) - 1] = '\0';
 
-    for (char *t = strtok_r(line, ",", &save); t && nt < MAX_FIELDS + 2;
+    for (char *t = strtok_r(line, ",", &save); t && nt < MAX_FIELDS + 1;
          t = strtok_r(NULL, ",", &save)) {
         tok[nt++] = t;
     }
-    if (nt < 3) {
+    if (nt < 1) {
         return;
     }
 
-    /* tok[0]=cmd, tok[1..nt-2]=valeurs, tok[nt-1]=checksum */
+    /* tok[0]=cmd, tok[1..nt-1]=valeurs */
     for (int i = 0; i < p->n_cmds; i++) {
         if (strcmp(tok[0], p->cmds[i].name) == 0) {
             cmd = &p->cmds[i];
@@ -136,8 +107,8 @@ void conversion_parse_response(const char *raw_line)
         printk("  ! commande inconnue pour %s : %s\n", p->name, tok[0]);
         return;
     }
-    if (nt - 2 != cmd->n_fields) {
-        printk("  ! %d champs recus, %d attendus\n", nt - 2, cmd->n_fields);
+    if (nt - 1 != cmd->n_fields) {
+        printk("  ! %d champs recus, %d attendus\n", nt - 1, cmd->n_fields);
         return;
     }
 
