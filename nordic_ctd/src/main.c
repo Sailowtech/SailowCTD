@@ -7,7 +7,7 @@
 #include "sensors/conversion.h"
 #include "storage/ctd_storage.h"
 #include "acquisition.h"
-
+#include "ble.h"
 #define CMD_MAX 64
 
 /* Lit une ligne au clavier (avec écho et backspace). Retourne la longueur. */
@@ -50,6 +50,7 @@ int main(void)
     ctd_storage_init(false);
 
     acquisition_start();
+    ble_start();
     printk("Commandes: start, reset, read\n");
 
     while (1) {
