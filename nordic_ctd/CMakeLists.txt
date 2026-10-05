@@ -8,6 +8,8 @@ src/conversion.c
 
 src/protocols/protocol.c
 src/protocols/checksum.c
-src/protocols/ctd_uart.c 
+src/protocols/ctd_uart.c
+
+src/storage/ctd_storage.c
 
 src/sensors/${CONFIG_CTD_SENSOR}.c)

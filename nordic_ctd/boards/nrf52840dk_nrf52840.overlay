@@ -89,3 +89,14 @@ in DT_ALIAS(aliase)
 };
 
 
+&mx25r64 {
+	partitions {
+		compatible = "fixed-partitions";
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ctd_storage: partition@0 {
+			label = "ctd_storage";
+			reg = <0x00000000 0x00800000>; /* 8 Mo */
+		};
+	};
+};

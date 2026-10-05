@@ -5,6 +5,7 @@
 #include "sensors/sensor_profile.h"
 #include "protocols/protocol.h"
 #include "conversion.h"
+#include "storage/ctd_storage.h"
 
 #define CMD_MAX 64
 
@@ -47,7 +48,11 @@ int main(void)
         printk("UART capteur non pret\n");
         return ret;
     }
+    ctd_storage_init(false);   /* true la 1re fois : efface la partition */
 
+	
+
+    
     printk("Capteur : %s\n", p->name);
     printk("Tape une commande (ex: tdo). Checksum et fin de ligne ajoutes automatiquement.\n");
 
@@ -72,6 +77,9 @@ int main(void)
         } else if (ret == 0) {
             printk("RX: %s\n", resp);
             conversion_parse_response(resp);
+            ctd_storage_write();   /* stocke une valeur */
+	        ctd_storage_dump();        /* affiche tout ce qui est en flash */
         }
     }
+    
 }
