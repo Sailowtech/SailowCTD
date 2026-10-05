@@ -1,0 +1,9 @@
+mainmenu "CTD"
+
+config CTD_SENSOR
+	string "Profil capteur (fichier src/sensors/<nom>.c)"
+	default "rinko_ft"
+	help
+	  Nom du fichier de profil, sans extension, dans src/sensors/.
+
+source "Kconfig.zephyr"

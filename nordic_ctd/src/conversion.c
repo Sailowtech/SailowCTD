@@ -1,10 +1,13 @@
 #include "conversion.h"
+#include "sensors/sensor_profile.h"
 
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
 #include <string.h>
+#include <stdbool.h>
 
 #define CONV_LINE_MAX 96
+#define MAX_FIELDS    16
 
 /* Checksum : somme des octets, complément à 1, octet de poids faible */
 static uint8_t checksum(const char *s, size_t len)
@@ -36,41 +39,7 @@ static bool hex_to_u32(const char *s, size_t len, uint32_t *out)
     return true;
 }
 
-void conv_temp_phys(uint32_t raw)
-{
-    if (raw == 0x0000) {
-        printk("  Temp = <= -5.000 degC (sature bas)\n");
-    } else if (raw == 0xFFFF) {
-        printk("  Temp = > 40.000 degC (sature haut)\n");
-    } else {
-        int32_t milli = (int32_t)raw - 5000;   /* millièmes de °C */
-        uint32_t a = (milli < 0) ? (uint32_t)(-milli) : (uint32_t)milli;
-
-        printk("  Temp = %s%u.%03u degC\n", (milli < 0) ? "-" : "",
-               (unsigned int)(a / 1000), (unsigned int)(a % 1000));
-    }
-}
-
-void conv_do_phys(uint32_t raw)
-{
-    if (raw == 0xFFFF) {
-        printk("  DO   = > 425.00 umol/L (sature)\n");
-    } else {
-        printk("  DO   = %u.%02u umol/L\n",
-               (unsigned int)(raw / 100), (unsigned int)(raw % 100));
-    }
-}
-
-void conv_led_time(uint32_t raw)
-{
-    printk("  LED  = %u.%02u s\n",
-           (unsigned int)(raw / 100), (unsigned int)(raw % 100));
-}
-
-/*
- * Vérifie le checksum d'une réponse "cmd,HEX,...,CS,"
- * Le checksum couvre tout jusqu'à la virgule précédant CS incluse.
- */
+/* Vérifie le checksum d'une réponse "cmd,HEX,...,CS," */
 static bool check_rx_checksum(const char *line, size_t len)
 {
     uint32_t cs;
@@ -84,10 +53,55 @@ static bool check_rx_checksum(const char *line, size_t len)
     return checksum(line, len - 3) == (uint8_t)cs;
 }
 
+/* Écrit val/div avec 'dec' décimales dans out (sans float) */
+static void fmt_fixed(char *out, size_t sz, int64_t val, uint32_t div, uint8_t dec)
+{
+    bool neg = val < 0;
+    uint32_t mag = (uint32_t)(neg ? -val : val);
+    unsigned int ip = mag / div;
+    uint32_t fp = mag % div;
+    char frac[10];
+
+    if (dec == 0) {
+        snprintk(out, sz, "%s%u", neg ? "-" : "", ip);
+        return;
+    }
+    if (dec > 9) {
+        dec = 9;
+    }
+    for (int i = dec - 1; i >= 0; i--) {
+        frac[i] = '0' + (fp % 10);
+        fp /= 10;
+    }
+    frac[dec] = '\0';
+    snprintk(out, sz, "%s%u.%s", neg ? "-" : "", ip, frac);
+}
+
+/* Convertit et affiche un champ selon sa description */
+static void print_field(const struct sensor_field *f, uint32_t raw)
+{
+    char val[24];
+    uint32_t div = f->divisor ? f->divisor : 1;
+    const char *unit = f->unit ? f->unit : "";
+
+    if (f->sat_low_txt && raw == f->sat_low) {
+        printk("  %s = %s %s (sature bas)\n", f->label, f->sat_low_txt, unit);
+        return;
+    }
+    if (f->sat_high_txt && raw == f->sat_high) {
+        printk("  %s = %s %s (sature haut)\n", f->label, f->sat_high_txt, unit);
+        return;
+    }
+    fmt_fixed(val, sizeof(val), (int64_t)raw - f->offset, div, f->decimals);
+    printk("  %s = %s %s\n", f->label, val, unit);
+}
+
 void conversion_parse_response(const char *raw_line)
 {
+    const struct sensor_profile *p = active_sensor;
+    const struct sensor_cmd *cmd = NULL;
     char line[CONV_LINE_MAX];
-    char *tok[12];
+    char *tok[MAX_FIELDS + 2];
     char *save;
     int nt = 0;
     size_t len = strlen(raw_line);
@@ -103,7 +117,7 @@ void conversion_parse_response(const char *raw_line)
     strncpy(line, raw_line, sizeof(line) - 1);
     line[sizeof(line) - 1] = '\0';
 
-    for (char *t = strtok_r(line, ",", &save); t && nt < 12;
+    for (char *t = strtok_r(line, ",", &save); t && nt < MAX_FIELDS + 2;
          t = strtok_r(NULL, ",", &save)) {
         tok[nt++] = t;
     }
@@ -112,40 +126,30 @@ void conversion_parse_response(const char *raw_line)
     }
 
     /* tok[0]=cmd, tok[1..nt-2]=valeurs, tok[nt-1]=checksum */
-    const char *cmd = tok[0];
-    int nv = nt - 2;
-    uint32_t v[7];
-
-    if (nv > 7) {
-        return;
-    }
-    for (int i = 0; i < nv; i++) {
-        size_t flen = strlen(tok[1 + i]);
-        /* le champ LED (dernier de tdon / tdona) fait 8 caractères, les autres 4 */
-        size_t exp = ((nv == 3 && i == 2) || (nv == 7 && i == 6)) ? 8 : 4;
-
-        if (flen != exp || !hex_to_u32(tok[1 + i], flen, &v[i])) {
-            printk("  ! champ %d invalide\n", i);
-            return;
+    for (int i = 0; i < p->n_cmds; i++) {
+        if (strcmp(tok[0], p->cmds[i].name) == 0) {
+            cmd = &p->cmds[i];
+            break;
         }
     }
+    if (cmd == NULL) {
+        printk("  ! commande inconnue pour %s : %s\n", p->name, tok[0]);
+        return;
+    }
+    if (nt - 2 != cmd->n_fields) {
+        printk("  ! %d champs recus, %d attendus\n", nt - 2, cmd->n_fields);
+        return;
+    }
 
-    if ((!strcmp(cmd, "do") || !strcmp(cmd, "sdo")) && nv == 1) {
-        conv_do_phys(v[0]);
-    } else if ((!strcmp(cmd, "tdo") || !strcmp(cmd, "stdo")) && nv == 2) {
-        conv_temp_phys(v[0]);
-        conv_do_phys(v[1]);
-    } else if ((!strcmp(cmd, "tdon") || !strcmp(cmd, "stdon")) && nv == 3) {
-        printk("  Temp AD = %u, DO AD = %u\n",
-               (unsigned int)v[0], (unsigned int)v[1]);
-        conv_led_time(v[2]);
-    } else if ((!strcmp(cmd, "tdona") || !strcmp(cmd, "stdona")) && nv == 7) {
-        printk("  Temp AD = %u, DO AD = %u\n",
-               (unsigned int)v[0], (unsigned int)v[1]);
-        printk("  Phase B = %u, Phase R = %u\n",
-               (unsigned int)v[2], (unsigned int)v[3]);
-        printk("  Amp B = %u, Amp R = %u\n",
-               (unsigned int)v[4], (unsigned int)v[5]);
-        conv_led_time(v[6]);
+    for (int i = 0; i < cmd->n_fields; i++) {
+        const struct sensor_field *f = &cmd->fields[i];
+        const char *s = tok[1 + i];
+        uint32_t raw;
+
+        if (strlen(s) != f->hex_digits || !hex_to_u32(s, f->hex_digits, &raw)) {
+            printk("  ! champ %s invalide\n", f->label);
+            return;
+        }
+        print_field(f, raw);
     }
 }

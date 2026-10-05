@@ -3,4 +3,4 @@ find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 
 project(nordic_ctd)
 
-target_sources(app PRIVATE src/main.c src/ctd_uart.c src/conversion.c)
+target_sources(app PRIVATE src/main.c src/protocols/ctd_uart.c src/conversion.c src/sensors/${CONFIG_CTD_SENSOR}.c)

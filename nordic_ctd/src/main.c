@@ -1,9 +1,9 @@
 #include <zephyr/kernel.h>
 #include <zephyr/console/console.h>
 #include <zephyr/sys/printk.h>
-#include "ctd_uart.h"
+#include "protocols/ctd_uart.h"
 #include "conversion.h"
-
+ 
 #define CMD_MAX 64
 
 static size_t read_user_line(char *buf, size_t size);
