@@ -5,6 +5,7 @@
 #include <zephyr/sys/printk.h>
 #include <string.h>
 #include <stdbool.h>
+#include <math.h>
 
 #define CONV_LINE_MAX 96
 #define MAX_FIELDS    16
@@ -71,7 +72,7 @@ static void print_field(const struct sensor_field *f, uint32_t raw)
     printk("  %s = %s %s\n", f->label, val, unit);
 }
 
-void conversion_parse_response(const char *raw_line)
+float conversion_parse_response(const char *raw_line)
 {
     const struct sensor_profile *p = active_sensor;
     const struct sensor_cmd *cmd = NULL;
@@ -79,10 +80,11 @@ void conversion_parse_response(const char *raw_line)
     char *tok[MAX_FIELDS + 1];
     char *save;
     int nt = 0;
+    float first = NAN;
     size_t len = strlen(raw_line);
 
     if (len == 0) {
-        return;
+        return NAN;
     }
 
     strncpy(line, raw_line, sizeof(line) - 1);
@@ -93,7 +95,7 @@ void conversion_parse_response(const char *raw_line)
         tok[nt++] = t;
     }
     if (nt < 1) {
-        return;
+        return NAN;
     }
 
     /* tok[0]=cmd, tok[1..nt-1]=valeurs */
@@ -105,11 +107,11 @@ void conversion_parse_response(const char *raw_line)
     }
     if (cmd == NULL) {
         printk("  ! commande inconnue pour %s : %s\n", p->name, tok[0]);
-        return;
+        return NAN;
     }
     if (nt - 1 != cmd->n_fields) {
         printk("  ! %d champs recus, %d attendus\n", nt - 1, cmd->n_fields);
-        return;
+        return NAN;
     }
 
     for (int i = 0; i < cmd->n_fields; i++) {
@@ -119,8 +121,12 @@ void conversion_parse_response(const char *raw_line)
 
         if (strlen(s) != f->hex_digits || !hex_to_u32(s, f->hex_digits, &raw)) {
             printk("  ! champ %s invalide\n", f->label);
-            return;
+            return NAN;
         }
         print_field(f, raw);
+        if (i == 0) {
+            first = (float)((int64_t)raw - f->offset) / (float)(f->divisor ? f->divisor : 1);
+        }   
     }
+    return first;
 }

@@ -26,7 +26,7 @@ struct ctd_rec {
 int ctd_storage_init(bool erase_all);
 
 /** Ajoute une valeur a la suite. 0 si OK, -ENOSPC si plein. */
-int ctd_storage_write(int32_t value);
+int ctd_storage_write(uint32_t t_ms, int32_t value);
 
 /** Lit l'enregistrement idx. 0 OK, -ENODATA vide, -EBADMSG CRC invalide. */
 int ctd_storage_read(uint32_t idx, struct ctd_rec *out);
@@ -36,5 +36,8 @@ uint32_t ctd_storage_count(void);
 
 /** Affiche tous les enregistrements sur la console (printk). */
 void ctd_storage_dump(void);
+
+/** Efface toute la partition. 0 si OK. */
+int ctd_storage_erase(void);
 
 #endif /* CTD_STORAGE_H_ */

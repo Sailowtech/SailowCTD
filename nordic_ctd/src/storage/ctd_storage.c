@@ -14,6 +14,8 @@ static const struct flash_area *fa;
 static uint32_t n_recs;     /* capacite */
 static uint32_t next_rec;   /* prochain emplacement libre */
 
+static K_MUTEX_DEFINE(st_lock);
+
 static uint32_t rec_crc(const struct ctd_rec *r)
 {
 	return crc32_ieee((const uint8_t *)r, offsetof(struct ctd_rec, crc));
@@ -71,45 +73,53 @@ int ctd_storage_init(bool erase_all)
 	return 0;
 }
 
-int ctd_storage_write(int32_t value)
+
+
+int ctd_storage_write(uint32_t t_ms, int32_t value)
 {
-	if (next_rec >= n_recs) {
-		return -ENOSPC;
-	}
+    k_mutex_lock(&st_lock, K_FOREVER);
 
-	struct ctd_rec r = {
-		.magic = CTD_MAGIC,
-		.t_ms  = k_uptime_get_32(),
-		.value = value,
-	};
-	r.crc = rec_crc(&r);
+    if (next_rec >= n_recs) {
+        k_mutex_unlock(&st_lock);
+        return -ENOSPC;
+    }
 
-	int rc = flash_area_write(fa, next_rec * REC_SIZE, &r, REC_SIZE);
+    struct ctd_rec r = {
+        .magic = CTD_MAGIC,
+        .t_ms  = t_ms,          /* heure de l'acquisition, pas de l'écriture */
+        .value = value,
+    };
+    r.crc = rec_crc(&r);
 
-	if (rc == 0) {
-		next_rec++;
-	}
-	return rc;
+    int rc = flash_area_write(fa, next_rec * REC_SIZE, &r, REC_SIZE);
+
+    if (rc == 0) {
+        next_rec++;
+    }
+    k_mutex_unlock(&st_lock);
+    return rc;
 }
 
 int ctd_storage_read(uint32_t idx, struct ctd_rec *out)
 {
-	if (idx >= n_recs) {
-		return -EINVAL;
-	}
+    if (idx >= n_recs) {
+        return -EINVAL;
+    }
 
-	int rc = flash_area_read(fa, idx * REC_SIZE, out, REC_SIZE);
+    k_mutex_lock(&st_lock, K_FOREVER);
+    int rc = flash_area_read(fa, idx * REC_SIZE, out, REC_SIZE);
+    k_mutex_unlock(&st_lock);
 
-	if (rc) {
-		return rc;
-	}
-	if (out->magic == 0xFFFFFFFFu) {
-		return -ENODATA;
-	}
-	if (out->magic != CTD_MAGIC || out->crc != rec_crc(out)) {
-		return -EBADMSG; /* tronque (coupure d'alim) ou corrompu */
-	}
-	return 0;
+    if (rc) {
+        return rc;
+    }
+    if (out->magic == 0xFFFFFFFFu) {
+        return -ENODATA;
+    }
+    if (out->magic != CTD_MAGIC || out->crc != rec_crc(out)) {
+        return -EBADMSG;
+    }
+    return 0;
 }
 
 uint32_t ctd_storage_count(void)
@@ -132,4 +142,18 @@ void ctd_storage_dump(void)
 		}
 	}
 	printk("--- fin ---\n");
+}
+
+
+int ctd_storage_erase(void)
+{
+    k_mutex_lock(&st_lock, K_FOREVER);
+
+    int rc = flash_area_erase(fa, 0, fa->fa_size);
+
+    if (rc == 0) {
+        next_rec = 0;
+    }
+    k_mutex_unlock(&st_lock);
+    return rc;
 }

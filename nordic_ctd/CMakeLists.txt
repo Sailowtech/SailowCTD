@@ -5,6 +5,7 @@ project(nordic_ctd)
 
 target_sources(app PRIVATE src/main.c 
 src/conversion.c 
+src/acquisition.c
 
 src/protocols/protocol.c
 src/protocols/checksum.c
