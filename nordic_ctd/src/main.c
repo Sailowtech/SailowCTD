@@ -4,7 +4,7 @@
 #include "protocols/ctd_uart.h"
 #include "sensors/sensor_profile.h"
 #include "protocols/protocol.h"
-#include "conversion.h"
+#include "sensors/conversion.h"
 #include "storage/ctd_storage.h"
 #include "acquisition.h"
 
@@ -50,14 +50,14 @@ int main(void)
     ctd_storage_init(false);
 
     acquisition_start();
-    printk("Acquisition lancee. Commandes: dump\n");
+    printk("Commandes: start, reset, read\n");
 
     while (1) {
         printk("> ");
         if (read_user_line(cmd, sizeof(cmd)) == 0) {
             continue;
         }
-        if (strcmp(cmd, "dump") == 0) {
+        if (strcmp(cmd, "read") == 0) {
             ctd_storage_dump();
         }
         else if (strcmp(cmd, "start") == 0) {

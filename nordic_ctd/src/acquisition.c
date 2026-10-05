@@ -5,7 +5,7 @@
 #include <math.h>
 #include "protocols/protocol.h"
 #include "sensors/sensor_profile.h"
-#include "conversion.h"
+#include "sensors/conversion.h"
 #include "storage/ctd_storage.h"
 
 #define ACQ_CMD         "sdo"

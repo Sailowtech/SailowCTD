@@ -1,5 +1,5 @@
 #include "conversion.h"
-#include "sensors/sensor_profile.h"
+#include "sensor_profile.h"
 
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
