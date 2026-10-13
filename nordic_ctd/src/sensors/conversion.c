@@ -29,6 +29,44 @@ static bool hex_to_u32(const char *s, size_t len, uint32_t *out)
     return true;
 }
 
+/* Décimal ASCII ("-12.34") -> float, sans dépendre de strtof. 9 chiffres max. */
+static bool dec_to_float(const char *s, float *out)
+{
+    bool neg = false;
+    bool frac = false;
+    int ndig = 0;
+    uint32_t mant = 0;
+    uint32_t div = 1;
+
+    if (*s == '-') {
+        neg = true;
+        s++;
+    } else if (*s == '+') {
+        s++;
+    }
+    for (; *s; s++) {
+        if (*s == '.' && !frac) {
+            frac = true;
+            continue;
+        }
+        if (*s < '0' || *s > '9' || ndig >= 9) {
+            return false;
+        }
+        mant = mant * 10 + (uint32_t)(*s - '0');
+        if (frac) {
+            div *= 10;
+        }
+        ndig++;
+    }
+    if (ndig == 0) {
+        return false;
+    }
+    float v = (float)mant / (float)div;
+
+    *out = neg ? -v : v;
+    return true;
+}
+
 /* Écrit val/div avec 'dec' décimales dans out (sans float) */
 static void fmt_fixed(char *out, size_t sz, int64_t val, uint32_t div, uint8_t dec)
 {
@@ -53,7 +91,7 @@ static void fmt_fixed(char *out, size_t sz, int64_t val, uint32_t div, uint8_t d
     snprintk(out, sz, "%s%u.%s", neg ? "-" : "", ip, frac);
 }
 
-/* Convertit et affiche un champ selon sa description */
+/* Convertit et affiche un champ hexadécimal selon sa description */
 static void print_field(const struct sensor_field *f, uint32_t raw)
 {
     char val[24];
@@ -98,25 +136,46 @@ float conversion_parse_response(const char *raw_line)
         return NAN;
     }
 
-    /* tok[0]=cmd, tok[1..nt-1]=valeurs */
+    /*
+     * reply_has_name : tok[0]=cmd, valeurs = tok[1..]
+     * sinon          : valeurs = tok[0..], commande = p->acq_cmd
+     */
+    int first_val = p->reply_has_name ? 1 : 0;
+    const char *name = p->reply_has_name ? tok[0] : p->acq_cmd;
+
     for (int i = 0; i < p->n_cmds; i++) {
-        if (strcmp(tok[0], p->cmds[i].name) == 0) {
+        if (strcmp(name, p->cmds[i].name) == 0) {
             cmd = &p->cmds[i];
             break;
         }
     }
     if (cmd == NULL) {
-        printk("  ! commande inconnue pour %s : %s\n", p->name, tok[0]);
+        printk("  ! commande inconnue pour %s : %s\n", p->name, name);
         return NAN;
     }
-    if (nt - 1 != cmd->n_fields) {
-        printk("  ! %d champs recus, %d attendus\n", nt - 1, cmd->n_fields);
+    if (nt - first_val != cmd->n_fields) {
+        printk("  ! %d champs recus, %d attendus\n", nt - first_val, cmd->n_fields);
         return NAN;
     }
 
     for (int i = 0; i < cmd->n_fields; i++) {
         const struct sensor_field *f = &cmd->fields[i];
-        const char *s = tok[1 + i];
+        const char *s = tok[first_val + i];
+
+        if (f->decimal) {
+            float v;
+
+            if (!dec_to_float(s, &v)) {
+                printk("  ! champ %s invalide\n", f->label);
+                return NAN;
+            }
+            printk("  %s = %s %s\n", f->label, s, f->unit ? f->unit : "");
+            if (i == 0) {
+                first = v;
+            }
+            continue;
+        }
+
         uint32_t raw;
 
         if (strlen(s) != f->hex_digits || !hex_to_u32(s, f->hex_digits, &raw)) {
@@ -126,7 +185,7 @@ float conversion_parse_response(const char *raw_line)
         print_field(f, raw);
         if (i == 0) {
             first = (float)((int64_t)raw - f->offset) / (float)(f->divisor ? f->divisor : 1);
-        }   
+        }
     }
     return first;
 }

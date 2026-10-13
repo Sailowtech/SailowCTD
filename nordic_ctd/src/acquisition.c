@@ -8,10 +8,10 @@
 #include "sensors/conversion.h"
 #include "storage/ctd_storage.h"
 
-#define ACQ_CMD         "sdo"
 #define ACQ_DURATION_MS 10000   /* durée totale d'une session */
-#define ACQ_PERIOD_MS   500    /* 1 Hz : 10 mesures sur 10 s */
-#define ACQ_TIMEOUT_MS  400     /* doit rester < ACQ_PERIOD_MS */
+
+/* Commande, période et timeout dépendent du capteur : voir son profil
+ * (acq_cmd, acq_period_ms, acq_timeout_ms dans sensors/<capteur>.c). */
 
 
 
@@ -28,6 +28,7 @@ static void acq_thread(void *a, void *b, void *c)
     ARG_UNUSED(a); ARG_UNUSED(b); ARG_UNUSED(c);
 
     char resp[PROTO_LINE_MAX];
+    const struct sensor_profile *p = active_sensor;
 
     while (1) {
         k_sem_take(&acq_start_sem, K_FOREVER);   /* attend "start" */
@@ -37,11 +38,11 @@ static void acq_thread(void *a, void *b, void *c)
 
         while (next < end) {
             uint32_t t = k_uptime_get_32();
-            int ret = protocol_send(active_sensor, ACQ_CMD);
+            int ret = protocol_send(p, p->acq_cmd);
 
             if (ret == 0) {
-                ret = protocol_read_line(active_sensor, resp, sizeof(resp),
-                                         K_MSEC(ACQ_TIMEOUT_MS));
+                ret = protocol_read_line(p, resp, sizeof(resp),
+                                         K_MSEC(p->acq_timeout_ms));
             }
 
             if (ret == 0) {
@@ -63,7 +64,7 @@ static void acq_thread(void *a, void *b, void *c)
                 printk("! acquisition: erreur %d\n", ret);
             }
 
-            next += ACQ_PERIOD_MS;               /* pas de dérive */
+            next += p->acq_period_ms;               /* pas de dérive */
             k_sleep(K_TIMEOUT_ABS_MS(next));
         }
         printk("Acquisition terminee\n");

@@ -79,7 +79,7 @@ in DT_ALIAS(aliase)
 
 &uart1 {
     status = "okay";
-    current-speed = <38400>;   /* à confirmer avec le manuel */
+    current-speed = <9600>;   /* à confirmer avec le manuel */
     parity = "none";
     stop-bits = "1";
     data-bits = <8>;

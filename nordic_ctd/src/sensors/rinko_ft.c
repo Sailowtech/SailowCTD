@@ -57,6 +57,10 @@ static const struct sensor_profile profile = {
     .name = "RINKO FT",
     .eol = "\r\n",
     .checksum = CHECKSUM_SUM_COMPLEMENT,
+    .reply_has_name = true,        /* réponse "tdo,HEX,HEX,CS," */
+    .acq_cmd = "sdo",
+    .acq_period_ms = 500,
+    .acq_timeout_ms = 400,         /* < acq_period_ms */
     .cmds = cmds,
     .n_cmds = ARRAY_SIZE(cmds),
 };
