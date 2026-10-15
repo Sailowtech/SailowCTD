@@ -5,6 +5,12 @@
 #include <stdbool.h>
 #include "../protocols/checksum.h"
 
+/* Bus de communication du capteur */
+enum sensor_bus {
+    SENSOR_BUS_UART = 0,   /* défaut */
+    SENSOR_BUS_I2C,
+};
+
 /*
  * Description d'un champ de réponse (un "HEX" de la trame, ou un nombre décimal).
  * Valeur affichée = (brut - offset) / divisor, avec 'decimals' décimales.
@@ -37,6 +43,9 @@ struct sensor_cmd {
 /* Profil complet d'un capteur */
 struct sensor_profile {
     const char *name;
+    enum sensor_bus bus;             /* SENSOR_BUS_UART (défaut) ou SENSOR_BUS_I2C */
+    uint16_t i2c_addr;               /* I2C : adresse 7 bits */
+    uint32_t i2c_wait_ms;            /* I2C : délai de traitement avant lecture (EZO : 600 pour R) */
     const char *eol;                 /* fin de ligne : "\r\n", "\r" ou "\n" */
     enum checksum_type checksum;     /* CHECKSUM_NONE si le capteur n'en utilise pas */
     bool reply_has_name;             /* true : la réponse commence par le nom de la commande */
@@ -47,7 +56,12 @@ struct sensor_profile {
     uint8_t n_cmds;
 };
 
-/* Défini par le fichier sensors/<CONFIG_CTD_SENSOR>.c compilé */
-extern const struct sensor_profile *const active_sensor;
+/* Profils définis dans sensors/<capteur>.c (tous compilés) */
+extern const struct sensor_profile rinko_ft_profile;
+extern const struct sensor_profile ezo_ec_profile;
+
+/* Table des capteurs acquis par "start" (définie dans sensors/sensors.c) */
+#define N_SENSORS 2
+extern const struct sensor_profile *const sensors[N_SENSORS];
 
 #endif /* SENSOR_PROFILE_H */

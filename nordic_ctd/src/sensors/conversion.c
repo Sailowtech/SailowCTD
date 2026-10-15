@@ -110,9 +110,8 @@ static void print_field(const struct sensor_field *f, uint32_t raw)
     printk("  %s = %s %s\n", f->label, val, unit);
 }
 
-float conversion_parse_response(const char *raw_line)
+float conversion_parse_response(const struct sensor_profile *p, const char *raw_line)
 {
-    const struct sensor_profile *p = active_sensor;
     const struct sensor_cmd *cmd = NULL;
     char line[CONV_LINE_MAX];
     char *tok[MAX_FIELDS + 1];

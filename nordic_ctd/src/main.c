@@ -2,6 +2,7 @@
 #include <zephyr/console/console.h>
 #include <zephyr/sys/printk.h>
 #include "protocols/ctd_uart.h"
+#include "protocols/i2c.h"
 #include "sensors/sensor_profile.h"
 #include "protocols/protocol.h"
 #include "sensors/conversion.h"
@@ -12,16 +13,29 @@
 
 
 #include <string.h>
+#include <stdlib.h>
 
 #define RAW_EOL      "\r"   /* EZO : "\r" ; mets "\r\n" pour le RINKO */
 #define RAW_WAIT_MS  1500   /* durée totale d'écoute après l'envoi */
 
 /* Envoie un texte brut sur l'UART capteur et affiche la réponse */
-static void send_raw(const char *txt)
-{
+static void send_raw(const struct sensor_profile *sp, const char *txt){
+    if (sp->bus == SENSOR_BUS_I2C) {
+        char resp[PROTO_LINE_MAX];
+        int rc = protocol_i2c_query(sp, txt, resp, sizeof(resp),
+                                    K_MSEC(RAW_WAIT_MS));
+
+        if (rc == 0) {
+            printk("<< %s\n", resp);
+        } else {
+            printk("<< erreur %d\n", rc);   /* normal pour I2C,x / Baud,x / Sleep */
+        }
+        return;
+    }
+
     ctd_uart_flush_rx();
     ctd_uart_write((const uint8_t *)txt, strlen(txt));
-    ctd_uart_write((const uint8_t *)RAW_EOL, strlen(RAW_EOL));
+    ctd_uart_write((const uint8_t *)sp->eol, strlen(sp->eol));
 
     k_timepoint_t end = sys_timepoint_calc(K_MSEC(RAW_WAIT_MS));
     uint8_t b;
@@ -44,8 +58,7 @@ static void send_raw(const char *txt)
 }
 
 /* Lit une ligne au clavier (avec écho et backspace). Retourne la longueur. */
-static size_t read_user_line(char *buf, size_t size)
-{
+static size_t read_user_line(char *buf, size_t size){
     size_t pos = 0;
 
     while (1) {
@@ -80,11 +93,16 @@ int main(void)
         printk("UART capteur non pret\n");
         return ret;
     }
+    ret = ctd_i2c_init();
+    if (ret < 0) {
+        printk("I2C capteur non pret\n");
+        return ret;
+    }
     ctd_storage_init(false);
 
     acquisition_start();
     ble_start();
-    printk("Commandes: start, reset, read, tx <texte>\n");
+    printk("Commandes: start, reset, read, tx <0|1> <texte>  (0=RINKO, 1=EZO)\n");
 
     while (1) {
         printk("> ");
@@ -104,7 +122,14 @@ int main(void)
             printk(rc ? "Erreur %d\n" : "Memoire videe\n", rc);
         }
         else if (strncmp(cmd, "tx ", 3) == 0) {
-            send_raw(cmd + 3);
+            char *e;
+            long i = strtol(cmd + 3, &e, 10);
+
+            if (e == cmd + 3 || *e != ' ' || i < 0 || i >= N_SENSORS) {
+                printk("usage: tx <0|1> <texte>\n");
+            } else {
+                send_raw(sensors[i], e + 1);
+            }
         }
         else {
             printk("Commande inconnue\n");

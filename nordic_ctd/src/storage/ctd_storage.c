@@ -75,7 +75,7 @@ int ctd_storage_init(bool erase_all)
 
 
 
-int ctd_storage_write(uint32_t t_ms, int32_t value)
+int ctd_storage_write(uint16_t sensor, uint32_t t_ms, int32_t value)
 {
     k_mutex_lock(&st_lock, K_FOREVER);
 
@@ -86,6 +86,7 @@ int ctd_storage_write(uint32_t t_ms, int32_t value)
 
     struct ctd_rec r = {
         .magic = CTD_MAGIC,
+        .sensor = sensor,
         .t_ms  = t_ms,          /* heure de l'acquisition, pas de l'écriture */
         .value = value,
     };
@@ -113,7 +114,7 @@ int ctd_storage_read(uint32_t idx, struct ctd_rec *out)
     if (rc) {
         return rc;
     }
-    if (out->magic == 0xFFFFFFFFu) {
+    if (out->magic == 0xFFFF && out->sensor == 0xFFFF) {
         return -ENODATA;
     }
     if (out->magic != CTD_MAGIC || out->crc != rec_crc(out)) {
@@ -136,7 +137,7 @@ void ctd_storage_dump(void)
 		int rc = ctd_storage_read(i, &r);
 
 		if (rc == 0) {
-			printk("%u: t=%u ms value=%d\n", i, r.t_ms, r.value);
+			printk("%u: s=%u t=%u ms value=%d\n", i, r.sensor, r.t_ms, r.value);
 		} else {
 			printk("%u: erreur %d\n", i, rc);
 		}

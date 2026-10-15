@@ -84,8 +84,8 @@ static void read_thread(void *a, void *b, void *c)
         uint32_t idx = 0;
 
         while (ctd_storage_read(idx, &rec) == 0) {
-            int n = snprintk(buf, sizeof(buf), "%u,%u,%d\n",
-                             idx, rec.t_ms, rec.value);
+            int n = snprintk(buf, sizeof(buf), "%u,%u,%u,%d\n",
+                             idx, rec.sensor, rec.t_ms, rec.value);
 
             if (nus_send_retry(read_conn, buf, n) != 0) {
                 printk("Erreur envoi NUS idx %u\n", idx);

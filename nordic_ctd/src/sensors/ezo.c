@@ -1,5 +1,7 @@
 /*
- * Profil capteur : Atlas Scientific EZO-EC (conductivité), UART, ASCII.
+ * Profil capteur : Atlas Scientific EZO-EC (conductivité), I2C (adresse 100), ASCII.
+ * En I2C, pas de "*OK" ni de "\r" : la réponse est précédée d'un octet de statut.
+ * Pour revenir en UART : .bus = SENSOR_BUS_UART (et envoyer "Baud,9600" en I2C).
  * Trames : "cmd\r" -> "v1,v2,v3,v4\r" puis "*OK\r" (si RESPONSE,1, par défaut).
  * Pas de checksum. Valeurs en décimal ASCII (pas d'hexadécimal), et la réponse
  * ne répète PAS le nom de la commande (contrairement au RINKO).
@@ -56,8 +58,11 @@ static const struct sensor_cmd cmds[] = {
     CMD("RT", f_r),
 };
 
-static const struct sensor_profile profile = {
+const struct sensor_profile ezo_ec_profile = {
     .name = "EZO-EC",
+    .bus = SENSOR_BUS_I2C,
+    .i2c_addr = 100,               /* défaut EC ; change avec la commande I2C,<adr> */
+    .i2c_wait_ms = 600,            /* temps de conversion de R */
     .eol = "\r",
     .checksum = CHECKSUM_NONE,
     .reply_has_name = false,       /* la réponse ne contient pas le nom de la commande */
@@ -68,4 +73,3 @@ static const struct sensor_profile profile = {
     .n_cmds = ARRAY_SIZE(cmds),
 };
 
-const struct sensor_profile *const active_sensor = &profile;

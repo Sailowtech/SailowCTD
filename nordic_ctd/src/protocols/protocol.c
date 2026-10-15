@@ -1,6 +1,7 @@
 #include "protocol.h"
 #include "checksum.h"
 #include "ctd_uart.h"
+#include "i2c.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -103,4 +104,53 @@ int protocol_read_line(const struct sensor_profile *p, char *line, size_t size,
     }
     line[len] = '\0';
     return check_and_strip(p, line, len);
+}
+
+/* ------------------------------------------------------------------ */
+/* I2C (EZO) : commande ASCII, délai, puis lecture "code + texte + 0"  */
+/* ------------------------------------------------------------------ */
+
+#define I2C_REPLY_MAX 64
+#define I2C_POLL_MS   50
+
+int protocol_i2c_query(const struct sensor_profile *p, const char *cmd,
+                       char *line, size_t size, k_timeout_t timeout)
+{
+    k_timepoint_t end = sys_timepoint_calc(timeout);
+    uint8_t buf[I2C_REPLY_MAX];
+    int ret = ctd_i2c_write(p->i2c_addr, (const uint8_t *)cmd, strlen(cmd));
+
+    if (ret) {
+        return ret;
+    }
+    k_msleep(p->i2c_wait_ms);
+
+    while (1) {
+        ret = ctd_i2c_read(p->i2c_addr, buf, sizeof(buf));
+        if (ret) {
+            return ret;
+        }
+        switch (buf[0]) {
+        case 1: {                         /* succès */
+            size_t n = 0;
+
+            while (n + 1 < sizeof(buf) && n < size - 1 && buf[1 + n] != 0) {
+                line[n] = (char)buf[1 + n];
+                n++;
+            }
+            line[n] = '\0';
+            return 0;
+        }
+        case 254:                         /* mesure pas encore prête */
+            break;
+        case 255:
+            return -ENODATA;
+        default:                          /* 2 = erreur de syntaxe */
+            return -EIO;
+        }
+        if (sys_timepoint_expired(end)) {
+            return -ETIMEDOUT;
+        }
+        k_msleep(I2C_POLL_MS);
+    }
 }

@@ -53,7 +53,7 @@ static const struct sensor_cmd cmds[] = {
     CMD("stdona", f_tdona),
 };
 
-static const struct sensor_profile profile = {
+const struct sensor_profile rinko_ft_profile = {
     .name = "RINKO FT",
     .eol = "\r\n",
     .checksum = CHECKSUM_SUM_COMPLEMENT,
@@ -65,4 +65,3 @@ static const struct sensor_profile profile = {
     .n_cmds = ARRAY_SIZE(cmds),
 };
 
-const struct sensor_profile *const active_sensor = &profile;

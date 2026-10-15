@@ -12,11 +12,12 @@
 /* Label devicetree de la partition (voir overlay) */
 #define CTD_STORAGE_PART_ID  FIXED_PARTITION_ID(ctd_storage)
 
-#define CTD_MAGIC            0x43544431u /* "CTD1" */
+#define CTD_MAGIC            0x4354u /* "CT" */
 
 /* Un enregistrement : 16 octets */
 struct ctd_rec {
-	uint32_t magic;   /* 0xFFFFFFFF = emplacement vide */
+	uint16_t magic;   /* 0xFFFF + sensor 0xFFFF = emplacement vide */
+	uint16_t sensor;  /* index du capteur (sensors[]) */
 	uint32_t t_ms;    /* timestamp */
 	int32_t  value;   /* la valeur a stocker */
 	uint32_t crc;     /* CRC32 de magic + t_ms + value */
@@ -26,7 +27,7 @@ struct ctd_rec {
 int ctd_storage_init(bool erase_all);
 
 /** Ajoute une valeur a la suite. 0 si OK, -ENOSPC si plein. */
-int ctd_storage_write(uint32_t t_ms, int32_t value);
+int ctd_storage_write(uint16_t sensor, uint32_t t_ms, int32_t value);
 
 /** Lit l'enregistrement idx. 0 OK, -ENODATA vide, -EBADMSG CRC invalide. */
 int ctd_storage_read(uint32_t idx, struct ctd_rec *out);

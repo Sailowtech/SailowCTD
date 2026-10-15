@@ -43,6 +43,8 @@ in DT_ALIAS(aliase)
 	aliases {
 
 		sensor-uart1 = &uart1;
+        sensor-i2c = &i2c0;
+
 
 	};
 };
@@ -75,11 +77,31 @@ in DT_ALIAS(aliase)
             low-power-enable;
         };
     };
+
+
+
+
+    i2c0_default: i2c0_default {
+		group1 {
+			psels = <NRF_PSEL(TWIM_SDA, 0, 26)>,
+				<NRF_PSEL(TWIM_SCL, 0, 27)>;
+		};
+	};
+
+	i2c0_sleep: i2c0_sleep {
+		group1 {
+			psels = <NRF_PSEL(TWIM_SDA, 0, 26)>,
+				<NRF_PSEL(TWIM_SCL, 0, 27)>;
+			low-power-enable;
+		};
+	};
+
+
 };
 
 &uart1 {
     status = "okay";
-    current-speed = <9600>;   /* à confirmer avec le manuel */
+    current-speed = <38400>;   /* à confirmer avec le manuel */
     parity = "none";
     stop-bits = "1";
     data-bits = <8>;
@@ -87,6 +109,18 @@ in DT_ALIAS(aliase)
     pinctrl-1 = <&uart1_sleep>;
     pinctrl-names = "default", "sleep";
 };
+
+
+
+&i2c0 {
+	compatible = "nordic,nrf-twim";
+	status = "okay";
+	clock-frequency = <I2C_BITRATE_STANDARD>;   /* 100 kHz : max pour les EZO */
+	pinctrl-0 = <&i2c0_default>;
+	pinctrl-1 = <&i2c0_sleep>;
+	pinctrl-names = "default", "sleep";
+};
+
 
 
 &mx25r64 {
