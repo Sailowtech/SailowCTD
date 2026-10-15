@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
-#include "../protocols/checksum.h"
+ #include "../protocols/checksum.h"
 
 /* Bus de communication du capteur */
 enum sensor_bus {

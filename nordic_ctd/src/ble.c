@@ -80,12 +80,13 @@ static void read_thread(void *a, void *b, void *c)
         k_sem_take(&read_sem, K_FOREVER);
 
         struct ctd_rec rec;
-        char buf[40];
+        char buf[48];
         uint32_t idx = 0;
 
         while (ctd_storage_read(idx, &rec) == 0) {
-            int n = snprintk(buf, sizeof(buf), "%u,%u,%u,%d\n",
-                             idx, rec.sensor, rec.t_ms, rec.value);
+            int n = snprintk(buf, sizeof(buf), "%u,%u,%u,%u,%d\n",
+                             idx, CTD_ID_SENSOR(rec.id),
+                             CTD_ID_FIELD(rec.id), rec.t_ms, rec.value);
 
             if (nus_send_retry(read_conn, buf, n) != 0) {
                 printk("Erreur envoi NUS idx %u\n", idx);

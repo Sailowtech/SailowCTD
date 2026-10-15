@@ -110,18 +110,18 @@ static void print_field(const struct sensor_field *f, uint32_t raw)
     printk("  %s = %s %s\n", f->label, val, unit);
 }
 
-float conversion_parse_response(const struct sensor_profile *p, const char *raw_line)
+int conversion_parse_response(const struct sensor_profile *p, const char *raw_line,
+                              float *out, size_t max)
 {
     const struct sensor_cmd *cmd = NULL;
     char line[CONV_LINE_MAX];
     char *tok[MAX_FIELDS + 1];
     char *save;
     int nt = 0;
-    float first = NAN;
     size_t len = strlen(raw_line);
 
     if (len == 0) {
-        return NAN;
+        return 0;
     }
 
     strncpy(line, raw_line, sizeof(line) - 1);
@@ -132,7 +132,7 @@ float conversion_parse_response(const struct sensor_profile *p, const char *raw_
         tok[nt++] = t;
     }
     if (nt < 1) {
-        return NAN;
+        return 0;
     }
 
     /*
@@ -150,11 +150,15 @@ float conversion_parse_response(const struct sensor_profile *p, const char *raw_
     }
     if (cmd == NULL) {
         printk("  ! commande inconnue pour %s : %s\n", p->name, name);
-        return NAN;
+        return 0;
+    }
+    if (cmd->n_fields > max) {
+        printk("  ! tampon trop petit (%d champs)\n", cmd->n_fields);
+        return 0;
     }
     if (nt - first_val != cmd->n_fields) {
         printk("  ! %d champs recus, %d attendus\n", nt - first_val, cmd->n_fields);
-        return NAN;
+        return 0;
     }
 
     for (int i = 0; i < cmd->n_fields; i++) {
@@ -166,12 +170,10 @@ float conversion_parse_response(const struct sensor_profile *p, const char *raw_
 
             if (!dec_to_float(s, &v)) {
                 printk("  ! champ %s invalide\n", f->label);
-                return NAN;
+                return 0;
             }
             printk("  %s = %s %s\n", f->label, s, f->unit ? f->unit : "");
-            if (i == 0) {
-                first = v;
-            }
+            out[i] = v;
             continue;
         }
 
@@ -179,12 +181,10 @@ float conversion_parse_response(const struct sensor_profile *p, const char *raw_
 
         if (strlen(s) != f->hex_digits || !hex_to_u32(s, f->hex_digits, &raw)) {
             printk("  ! champ %s invalide\n", f->label);
-            return NAN;
+            return 0;
         }
         print_field(f, raw);
-        if (i == 0) {
-            first = (float)((int64_t)raw - f->offset) / (float)(f->divisor ? f->divisor : 1);
-        }
+        out[i] = (float)((int64_t)raw - f->offset) / (float)(f->divisor ? f->divisor : 1);
     }
-    return first;
+    return cmd->n_fields;
 }

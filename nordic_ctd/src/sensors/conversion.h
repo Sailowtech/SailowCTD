@@ -8,6 +8,11 @@
  * ex. "tdo,1A2B,0FA0" (sans checksum ni fin de ligne).
  * Retrouve la commande dans le profil p et convertit chaque champ.
  */
-float conversion_parse_response(const struct sensor_profile *p, const char *line);
+#include <stddef.h>
+
+/* Remplit out[] avec la valeur de chaque champ (max valeurs).
+ * Retourne le nombre de champs (>0), 0 si erreur. */
+int conversion_parse_response(const struct sensor_profile *p, const char *line,
+                              float *out, size_t max);
 
 #endif /* CONVERSION_H */

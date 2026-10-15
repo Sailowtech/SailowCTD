@@ -9,18 +9,19 @@
 #include "storage/ctd_storage.h"
 
 #define ACQ_DURATION_MS 10000   /* durée totale d'une session */
+#define ACQ_MAX_FIELDS  16      /* champs max par réponse */
 
 /* Commande, période, timeout et bus dépendent du capteur : voir son profil
  * (sensors/<capteur>.c). Un thread d'acquisition par capteur (table sensors[]). */
 
 struct sample {
-    uint16_t sensor;  /* index dans sensors[] */
+    uint16_t id;      /* CTD_ID(capteur, champ) */
     uint32_t t_ms;
     int32_t  value;   /* valeur * 1000 (ex: température en m°C) */
 };
 
 static struct k_sem start_sem[N_SENSORS];   /* un "start" par capteur */
-K_MSGQ_DEFINE(sample_q, sizeof(struct sample), 64, 4);
+K_MSGQ_DEFINE(sample_q, sizeof(struct sample), 128, 4);
 
 /* Interroge le capteur via le bus de son profil (UART ou I2C). 0 si OK. */
 static int sensor_query(const struct sensor_profile *p, char *resp, size_t size)
@@ -51,6 +52,7 @@ static void acq_thread(void *a, void *b, void *c)
     const uint16_t idx = (uint16_t)(uintptr_t)a;
     const struct sensor_profile *p = sensors[idx];
     char resp[PROTO_LINE_MAX];
+    float vals[ACQ_MAX_FIELDS];
 
     while (1) {
         k_sem_take(&start_sem[idx], K_FOREVER);   /* attend "start" */
@@ -63,12 +65,13 @@ static void acq_thread(void *a, void *b, void *c)
             int ret = sensor_query(p, resp, sizeof(resp));
 
             if (ret == 0) {
-                float v = conversion_parse_response(p, resp);
+                int n = conversion_parse_response(p, resp, vals, ACQ_MAX_FIELDS);
 
-                if (!isnan(v)) {
-                    struct sample s = { .sensor = idx,
+                /* un enregistrement par champ, même t_ms */
+                for (int f = 0; f < n; f++) {
+                    struct sample s = { .id = CTD_ID(idx, f),
                                         .t_ms = t,
-                                        .value = (int32_t)lroundf(v * 1000.0f) };
+                                        .value = (int32_t)lroundf(vals[f] * 1000.0f) };
 
                     /* file pleine : on jette le plus ancien */
                     if (k_msgq_put(&sample_q, &s, K_NO_WAIT) != 0) {
@@ -97,7 +100,7 @@ static void store_thread(void *a, void *b, void *c)
 
     while (1) {
         k_msgq_get(&sample_q, &s, K_FOREVER);
-        int rc = ctd_storage_write(s.sensor, s.t_ms, s.value);
+        int rc = ctd_storage_write(s.id, s.t_ms, s.value);
 
         if (rc) {
             printk("! stockage: erreur %d\n", rc);
