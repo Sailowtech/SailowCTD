@@ -5,14 +5,11 @@ project(nordic_ctd)
 
 target_sources(app PRIVATE src/main.c 
 src/ble.c
-src/sensors/conversion.c 
+
 
 src/acquisition.c
 
-src/protocols/protocol.c
-src/protocols/checksum.c
-src/protocols/ctd_uart.c
-src/protocols/i2c.c
+src/protocols/sensor_bus.c
 
 src/storage/ctd_storage.c
 

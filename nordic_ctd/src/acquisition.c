@@ -3,16 +3,15 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
 #include <math.h>
-#include "protocols/protocol.h"
+#include "protocols/sensor_bus.h"
 #include "sensors/sensor_profile.h"
-#include "sensors/conversion.h"
 #include "storage/ctd_storage.h"
 
 #define ACQ_DURATION_MS 10000   /* durée totale d'une session */
 #define ACQ_MAX_FIELDS  16      /* champs max par réponse */
 
-/* Commande, période, timeout et bus dépendent du capteur : voir son profil
- * (sensors/<capteur>.c). Un thread d'acquisition par capteur (table sensors[]). */
+/* Commande, période, timeout, bus, checksum et conversion : voir le profil du
+ * capteur (sensors/<capteur>.c). Un thread d'acquisition par capteur. */
 
 struct sample {
     uint16_t id;      /* CTD_ID(capteur, champ) */
@@ -23,27 +22,6 @@ struct sample {
 static struct k_sem start_sem[N_SENSORS];   /* un "start" par capteur */
 K_MSGQ_DEFINE(sample_q, sizeof(struct sample), 128, 4);
 
-/* Interroge le capteur via le bus de son profil (UART ou I2C). 0 si OK. */
-static int sensor_query(const struct sensor_profile *p, char *resp, size_t size)
-{
-    k_timeout_t timeout = K_MSEC(p->acq_timeout_ms);
-
-    switch (p->bus) {
-    case SENSOR_BUS_I2C:
-        return protocol_i2c_query(p, p->acq_cmd, resp, size, timeout);
-
-    case SENSOR_BUS_UART:
-    default: {
-        int ret = protocol_send(p, p->acq_cmd);
-
-        if (ret == 0) {
-            ret = protocol_read_line(p, resp, size, timeout);
-        }
-        return ret;
-    }
-    }
-}
-
 /* a = index du capteur dans sensors[] */
 static void acq_thread(void *a, void *b, void *c)
 {
@@ -51,7 +29,7 @@ static void acq_thread(void *a, void *b, void *c)
 
     const uint16_t idx = (uint16_t)(uintptr_t)a;
     const struct sensor_profile *p = sensors[idx];
-    char resp[PROTO_LINE_MAX];
+    char resp[SENSOR_LINE_MAX];
     float vals[ACQ_MAX_FIELDS];
 
     while (1) {
@@ -62,11 +40,21 @@ static void acq_thread(void *a, void *b, void *c)
 
         while (next < end) {
             uint32_t t = k_uptime_get_32();
-            int ret = sensor_query(p, resp, sizeof(resp));
+            int n = sensor_bus_query(p, resp, sizeof(resp), K_MSEC(p->acq_timeout_ms));
 
-            if (ret == 0) {
-                int n = conversion_parse_response(p, resp, vals, ACQ_MAX_FIELDS);
+            if (n == 0) {
+                n = p->parse(resp, vals, ACQ_MAX_FIELDS);   /* checksum + conversion */
+                if (n > 0) {
+                    printk("%s:", p->name);
+                    for (int f = 0; f < n; f++) {
+                        printk(" %d.%03d", (int)vals[f],
+                               (int)lroundf(fabsf(vals[f] - (int)vals[f]) * 1000.0f));
+                    }
+                    printk("\n");
+                }
+            }
 
+            if (n > 0) {
                 /* un enregistrement par champ, même t_ms */
                 for (int f = 0; f < n; f++) {
                     struct sample s = { .id = CTD_ID(idx, f),
@@ -82,7 +70,7 @@ static void acq_thread(void *a, void *b, void *c)
                     }
                 }
             } else {
-                printk("! %s: erreur %d\n", p->name, ret);
+                printk("! %s: erreur %d\n", p->name, n);
             }
 
             next += p->acq_period_ms;               /* pas de dérive */
@@ -114,6 +102,12 @@ K_THREAD_DEFINE(store_tid, 1536, store_thread, NULL, NULL, NULL, 6, 0, SYS_FOREV
 
 void acquisition_start(void)
 {
+    int rc = sensor_bus_init();
+
+    if (rc) {
+        printk("! bus capteurs: erreur %d\n", rc);
+        return;
+    }
     for (int i = 0; i < N_SENSORS; i++) {
         k_sem_init(&start_sem[i], 0, 1);
     }

@@ -1,67 +1,129 @@
 /*
- * Profil capteur : RINKO FT (ARO-FT), UART, trames "cmd,HEX,...,CS,<CR><LF>"
- * Pour un autre capteur : copier ce fichier, adapter les champs et les commandes,
- * puis mettre CONFIG_CTD_SENSOR="<nom_du_fichier>" dans prj.conf.
+ * Profil capteur : RINKO FT (ARO-FT), UART.
+ * Requête : "stdo,CS,\r\n"   Réponse : "tdo,TTTT,DDDD,CS,\r\n"
+ * CS = ~(somme des octets) & 0xFF, en 2 caractères hex, calculé sur "stdo," / "tdo,TTTT,DDDD,".
+ *
+ * Pour un autre capteur : copier ce fichier et adapter build_request() / parse().
  */
 #include "sensor_profile.h"
-#include <zephyr/sys/util.h>
 
-/* --- Champs ------------------------------------------------------------ */
+#include <string.h>
+#include <errno.h>
+#include <stdbool.h>
 
-/* T[°C] = TTTT/1000 - 5 ; 0000 => < -5 ; FFFF => > 40 */
-#define TEMP_PHYS { .label = "Temp", .hex_digits = 4, .divisor = 1000, .offset = 5000, \
-                    .decimals = 3, .unit = "degC", \
-                    .sat_low = 0x0000, .sat_low_txt = "<= -5.000", \
-                    .sat_high = 0xFFFF, .sat_high_txt = "> 40.000" }
+/* --- Checksum ---------------------------------------------------------- */
 
-/* DO[umol/L] = DDDD/100 ; FFFF => > 425 */
-#define DO_PHYS   { .label = "DO", .hex_digits = 4, .divisor = 100, .decimals = 2, \
-                    .unit = "umol/L", .sat_high = 0xFFFF, .sat_high_txt = "> 425.00" }
+static uint8_t checksum(const char *data, size_t len)
+{
+    uint32_t acc = 0;
 
-/* Valeurs AD brutes (affichées telles quelles) */
-#define TEMP_AD   { .label = "Temp AD",  .hex_digits = 4 }
-#define DO_AD     { .label = "DO AD",    .hex_digits = 4 }
-#define PHASE_B   { .label = "Phase B",  .hex_digits = 4 }
-#define PHASE_R   { .label = "Phase R",  .hex_digits = 4 }
-#define AMP_B     { .label = "Amp B",    .hex_digits = 4 }
-#define AMP_R     { .label = "Amp R",    .hex_digits = 4 }
+    for (size_t i = 0; i < len; i++) {
+        acc += (uint8_t)data[i];
+    }
+    return (uint8_t)(~acc & 0xFF);
+}
 
-/* LED accumulé : 8 hex, unité 10 ms => s = valeur/100 */
-#define LED_TIME  { .label = "LED", .hex_digits = 8, .divisor = 100, .decimals = 2, \
-                    .unit = "s" }
+static int hex_digit(char c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    return -1;
+}
 
-/* --- Réponses ---------------------------------------------------------- */
+/* "1A2B" (exactement 4 caractères hex) -> entier */
+static bool hex4(const char *s, uint32_t *out)
+{
+    uint32_t v = 0;
 
-static const struct sensor_field f_do[]    = { DO_PHYS };
-static const struct sensor_field f_tdo[]   = { TEMP_PHYS, DO_PHYS };
-static const struct sensor_field f_tdon[]  = { TEMP_AD, DO_AD, LED_TIME };
-static const struct sensor_field f_tdona[] = { TEMP_AD, DO_AD, PHASE_B, PHASE_R,
-                                               AMP_B, AMP_R, LED_TIME };
+    if (strlen(s) != 4) {
+        return false;
+    }
+    for (int i = 0; i < 4; i++) {
+        int d = hex_digit(s[i]);
 
-/* --- Commandes --------------------------------------------------------- */
+        if (d < 0) {
+            return false;
+        }
+        v = (v << 4) | (uint32_t)d;
+    }
+    *out = v;
+    return true;
+}
 
-#define CMD(n, f) { .name = n, .fields = f, .n_fields = ARRAY_SIZE(f) }
+/* --- Requête : "cmd,CS,\r\n" ------------------------------------------- */
 
-static const struct sensor_cmd cmds[] = {
-    CMD("do",     f_do),
-    CMD("sdo",    f_do),
-    CMD("tdo",    f_tdo),
-    CMD("stdo",   f_tdo),
-    CMD("tdon",   f_tdon),
-    CMD("stdon",  f_tdon),
-    CMD("tdona",  f_tdona),
-    CMD("stdona", f_tdona),
-};
+static size_t build_request(const char *cmd, char *out, size_t size)
+{
+    static const char hexdig[] = "0123456789ABCDEF";
+    size_t n = strlen(cmd);
+
+    if (n + 6 > size) {                 /* ",CS," + "\r\n" */
+        return 0;
+    }
+    memcpy(out, cmd, n);
+    out[n++] = ',';
+    uint8_t cs = checksum(out, n);      /* couvre "cmd," */
+    out[n++] = hexdig[cs >> 4];
+    out[n++] = hexdig[cs & 0x0F];
+    out[n++] = ',';
+    out[n++] = '\r';
+    out[n++] = '\n';
+    return n;
+}
+
+/* --- Réponse : "tdo,TTTT,DDDD,CS," -> {température, O2} ---------------- */
+/*
+ * Temp [°C]     = TTTT/1000 - 5   (0000 : < -5 ; FFFF : > 40)
+ * DO [µmol/L]   = DDDD/100        (FFFF : > 425)
+ * Les valeurs saturées sont converties telles quelles.
+ */
+static int parse(const char *raw, float *out, size_t max)
+{
+    char line[SENSOR_LINE_MAX];
+    size_t len = strlen(raw);
+
+    if (max < 2) {
+        return -ENOMEM;
+    }
+    if (len < 4 || len >= sizeof(line) || raw[len - 1] != ',' || raw[len - 4] != ',') {
+        return -EBADMSG;
+    }
+
+    int hi = hex_digit(raw[len - 3]);
+    int lo = hex_digit(raw[len - 2]);
+
+    if (hi < 0 || lo < 0 || checksum(raw, len - 3) != (uint8_t)((hi << 4) | lo)) {
+        return -EBADMSG;
+    }
+
+    memcpy(line, raw, len - 4);         /* retire ",CS," */
+    line[len - 4] = '\0';
+
+    char *save;
+    char *name = strtok_r(line, ",", &save);
+    char *t = strtok_r(NULL, ",", &save);
+    char *d = strtok_r(NULL, ",", &save);
+    uint32_t traw, draw;
+
+    if (!name || (strcmp(name, "tdo") != 0 && strcmp(name, "stdo") != 0) ||
+        !t || !d || strtok_r(NULL, ",", &save) ||
+        !hex4(t, &traw) || !hex4(d, &draw)) {
+        return -EBADMSG;
+    }
+
+    out[0] = ((int32_t)traw - 5000) / 1000.0f;   /* Temp, °C */
+    out[1] = draw / 100.0f;                      /* DO, µmol/L */
+    return 2;
+}
 
 const struct sensor_profile rinko_ft_profile = {
     .name = "RINKO FT",
+    .bus = SENSOR_BUS_UART,
     .eol = "\r\n",
-    .checksum = CHECKSUM_SUM_COMPLEMENT,
-    .reply_has_name = true,        /* réponse "tdo,HEX,HEX,CS," */
     .acq_cmd = "stdo",
-    .acq_period_ms = 500,
-    .acq_timeout_ms = 400,         /* < acq_period_ms */
-    .cmds = cmds,
-    .n_cmds = ARRAY_SIZE(cmds),
+    .acq_period_ms = 1000,
+    .acq_timeout_ms = 900,
+    .build_request = build_request,
+    .parse = parse,
 };
-
