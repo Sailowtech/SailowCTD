@@ -16,5 +16,5 @@ src/storage/ctd_storage.c
 src/sensors/rinko_ft.c
 src/sensors/ezo.c
 src/sensors/trilux.c
-src/sensors/sensors.c
+
 )

@@ -41,6 +41,9 @@ extern const struct sensor_profile trilux_profile;
 
 /* Table des capteurs acquis par "start" (sensors/sensors.c) */
 #define N_SENSORS 2
-extern const struct sensor_profile *const sensors[N_SENSORS];
+static const struct sensor_profile *const sensors[N_SENSORS] = {
+    [0] = &trilux_profile,   /* UART */
+    [1] = &ezo_ec_profile,     /* I2C  */
+};
 
 #endif /* SENSOR_PROFILE_H */
