@@ -37,6 +37,7 @@ struct sensor_profile {
 
 extern const struct sensor_profile rinko_ft_profile;
 extern const struct sensor_profile ezo_ec_profile;
+extern const struct sensor_profile trilux_profile;
 
 /* Table des capteurs acquis par "start" (sensors/sensors.c) */
 #define N_SENSORS 2

@@ -70,19 +70,20 @@ static int uart_query(const struct sensor_profile *p, char *resp, size_t size,
     size_t n;
 
     /* Requête : fournie par le capteur (checksum...) ou "cmd" + eol */
-    if (p->build_request) {
-        n = p->build_request(p->acq_cmd, frame, sizeof(frame));
-    } else {
-        size_t c = strlen(p->acq_cmd), e = strlen(p->eol);
+    bool listen_only = !p->build_request && p->acq_cmd[0] == '\0';
 
-        n = (c + e <= sizeof(frame)) ? c + e : 0;
-        if (n) {
-            memcpy(frame, p->acq_cmd, c);
-            memcpy(frame + c, p->eol, e);
+    n = 0;
+    if (!listen_only) {
+        if (p->build_request) {
+            n = p->build_request(p->acq_cmd, frame, sizeof(frame));
+        } else {
+            size_t c = strlen(p->acq_cmd), e = strlen(p->eol);
+            n = (c + e <= sizeof(frame)) ? c + e : 0;
+            if (n) { memcpy(frame, p->acq_cmd, c); memcpy(frame + c, p->eol, e); }
         }
-    }
-    if (n == 0) {
-        return -EMSGSIZE;
+        if (n == 0) {
+            return -EMSGSIZE;
+        }
     }
 
     ring_buf_reset(&rx_ring);
@@ -95,6 +96,17 @@ static int uart_query(const struct sensor_profile *p, char *resp, size_t size,
     size_t eol_len = strlen(p->eol);
     char end_ch = eol_len ? p->eol[eol_len - 1] : '\n';
     size_t len = 0;
+
+    if (listen_only) {
+        /* jette la fin de la trame en cours (tronquée) */
+        uint8_t skip;
+
+        do {
+            if (uart_get_byte(&skip, end) != 0) {
+                return -ETIMEDOUT;
+            }
+        } while (skip != (uint8_t)end_ch);
+    }
 
     while (1) {
         uint8_t b;

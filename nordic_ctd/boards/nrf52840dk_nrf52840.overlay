@@ -43,7 +43,7 @@ in DT_ALIAS(aliase)
 	aliases {
 
 		sensor-uart1 = &uart1;
-        sensor-i2c = &i2c0;
+        	sensor-i2c = &i2c0;
 
 
 	};
@@ -101,7 +101,7 @@ in DT_ALIAS(aliase)
 
 &uart1 {
     status = "okay";
-    current-speed = <38400>;   /* à confirmer avec le manuel */
+    current-speed = <57600>;   /* à confirmer avec le manuel */ //38400 rinko ou 57600 trilux
     parity = "none";
     stop-bits = "1";
     data-bits = <8>;
