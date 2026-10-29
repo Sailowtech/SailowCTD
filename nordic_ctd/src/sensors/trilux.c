@@ -101,6 +101,9 @@ static int parse(const char *reply, float *out, size_t max)
 /* 3. PROFIL                                                          */
 /* ================================================================== */
 
+/* Pas de calibration par la liaison série : .cal_steps reste vide (NULL).
+ * Même principe que ezo.c si besoin : CAL_MESSAGE / CAL_MEASURE / CAL_WAIT. */
+
 const struct sensor_profile trilux_profile = {
     .name = "TriLux",
     .bus = SENSOR_BUS_UART,

@@ -62,28 +62,27 @@ static int uart_get_byte(uint8_t *b, k_timepoint_t end)
     return 0;
 }
 
-static int uart_query(const struct sensor_profile *p, char *resp, size_t size,
-                      k_timeout_t timeout)
+static int uart_query(const struct sensor_profile *p, const char *cmd, char *resp,
+                      size_t size, k_timeout_t timeout)
 {
     k_timepoint_t end = sys_timepoint_calc(timeout);
     char frame[SENSOR_LINE_MAX];
     size_t n;
 
     /* Requête : fournie par le capteur (checksum...) ou "cmd" + eol */
-    bool listen_only = !p->build_request && p->acq_cmd[0] == '\0';
+    if (p->build_request) {
+        n = p->build_request(cmd, frame, sizeof(frame));
+    } else {
+        size_t c = strlen(cmd), e = strlen(p->eol);
 
-    n = 0;
-    if (!listen_only) {
-        if (p->build_request) {
-            n = p->build_request(p->acq_cmd, frame, sizeof(frame));
-        } else {
-            size_t c = strlen(p->acq_cmd), e = strlen(p->eol);
-            n = (c + e <= sizeof(frame)) ? c + e : 0;
-            if (n) { memcpy(frame, p->acq_cmd, c); memcpy(frame + c, p->eol, e); }
+        n = (c + e <= sizeof(frame)) ? c + e : 0;
+        if (n) {
+            memcpy(frame, cmd, c);
+            memcpy(frame + c, p->eol, e);
         }
-        if (n == 0) {
-            return -EMSGSIZE;
-        }
+    }
+    if (n == 0) {
+        return -EMSGSIZE;
     }
 
     ring_buf_reset(&rx_ring);
@@ -96,17 +95,6 @@ static int uart_query(const struct sensor_profile *p, char *resp, size_t size,
     size_t eol_len = strlen(p->eol);
     char end_ch = eol_len ? p->eol[eol_len - 1] : '\n';
     size_t len = 0;
-
-    if (listen_only) {
-        /* jette la fin de la trame en cours (tronquée) */
-        uint8_t skip;
-
-        do {
-            if (uart_get_byte(&skip, end) != 0) {
-                return -ETIMEDOUT;
-            }
-        } while (skip != (uint8_t)end_ch);
-    }
 
     while (1) {
         uint8_t b;
@@ -183,12 +171,18 @@ int sensor_bus_i2c_query(const struct sensor_profile *p, const char *cmd,
 
 /* ------------------------------------------------------------------ */
 
+int sensor_bus_command(const struct sensor_profile *p, const char *cmd, char *resp,
+                       size_t size, k_timeout_t timeout)
+{
+    return (p->bus == SENSOR_BUS_I2C)
+               ? sensor_bus_i2c_query(p, cmd, resp, size, timeout)
+               : uart_query(p, cmd, resp, size, timeout);
+}
+
 int sensor_bus_query(const struct sensor_profile *p, char *resp, size_t size,
                      k_timeout_t timeout)
 {
-    return (p->bus == SENSOR_BUS_I2C)
-               ? sensor_bus_i2c_query(p, p->acq_cmd, resp, size, timeout)
-               : uart_query(p, resp, size, timeout);
+    return sensor_bus_command(p, p->acq_cmd, resp, size, timeout);
 }
 
 /* ------------------------------------------------------------------ */

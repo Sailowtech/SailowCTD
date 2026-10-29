@@ -8,8 +8,8 @@
  *             |     └ température brute         (4 caractères hexadécimaux)
  *             └ nom de la commande
  *
- * Pour un autre capteur : copier ce fichier, puis adapter les 5 parties :
- *   1. RÉGLAGES   2. CHECKSUM   3. REQUÊTE   4. RÉPONSE   5. PROFIL
+ * Pour un autre capteur : copier ce fichier, puis adapter les 6 parties :
+ *   1. RÉGLAGES   2. CHECKSUM   3. REQUÊTE   4. RÉPONSE   5. CALIBRATION   6. PROFIL
  */
 #include "sensor_profile.h"
 
@@ -139,7 +139,28 @@ static int parse(const char *reply, float *out, size_t max)
 }
 
 /* ================================================================== */
-/* 5. PROFIL                                                          */
+/* 5. CALIBRATION : pas encore définie                                */
+/* ================================================================== */
+/*
+ * Les commandes de calibration du RINKO FT sont à prendre dans son manuel.
+ * Pour en ajouter : décommenter ce modèle, remplacer les commandes, ajouter
+ * #include <zephyr/sys/util.h> et les 2 lignes .cal_steps / .n_cal_steps
+ * dans le profil. Le checksum est ajouté tout seul par build_request().
+ *
+ * static const struct cal_step calibration_steps[] = {
+ *     CAL_MESSAGE("Plonge la sonde dans l'eau sans oxygene (0 %)."),
+ *     CAL_WAIT(60),
+ *     CAL_MEASURE(5),
+ *     CAL_COMMAND("<commande du manuel>"),
+ *     CAL_MESSAGE("Place la sonde dans l'air sature en oxygene (100 %)."),
+ *     CAL_WAIT(60),
+ *     CAL_MEASURE(5),
+ *     CAL_COMMAND("<commande du manuel>"),
+ * };
+ */
+
+/* ================================================================== */
+/* 6. PROFIL                                                          */
 /* ================================================================== */
 
 const struct sensor_profile rinko_ft_profile = {

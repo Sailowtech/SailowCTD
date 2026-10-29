@@ -22,6 +22,11 @@ int sensor_bus_init(void);
 int sensor_bus_query(const struct sensor_profile *p, char *resp, size_t size,
                      k_timeout_t timeout);
 
+/* Comme sensor_bus_query(), mais avec une commande au choix (calibration...).
+ * UART : le checksum est ajouté par le profil (build_request) s'il y en a un. */
+int sensor_bus_command(const struct sensor_profile *p, const char *cmd, char *resp,
+                       size_t size, k_timeout_t timeout);
+
 /* --- Accès brut (commande "tx" de main.c), sans checksum ni conversion --- */
 
 /* I2C : écrit cmd, attend p->i2c_wait_ms, lit la réponse ASCII (même codes d'erreur). */

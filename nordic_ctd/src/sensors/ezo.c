@@ -14,14 +14,15 @@
  * Réglage préalable de la sonde : K,10 (sonde K10) et C,0 (arrêt du mode continu).
  * Si tu désactives des sorties avec O,TDS,0 ou O,SG,0 : change OUT_COUNT.
  *
- * Pour un autre capteur : copier ce fichier, puis adapter les 3 parties :
- *   1. RÉGLAGES   2. RÉPONSE   3. PROFIL
+ * Pour un autre capteur : copier ce fichier, puis adapter les 4 parties :
+ *   1. RÉGLAGES   2. RÉPONSE   3. CALIBRATION   4. PROFIL
  */
 #include "sensor_profile.h"
 
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
+#include <zephyr/sys/util.h>      /* ARRAY_SIZE */
 
 /* ================================================================== */
 /* 1. RÉGLAGES                                                        */
@@ -67,7 +68,53 @@ static int parse(const char *reply, float *out, size_t max)
 }
 
 /* ================================================================== */
-/* 3. PROFIL                                                          */
+/* 3. CALIBRATION : commande "cal" dans le terminal                   */
+/* ================================================================== */
+/*
+ * Chaque ligne est une étape, exécutée dans l'ordre :
+ *   CAL_MESSAGE("...")  affiche une consigne et attend Entrée (q = annuler)
+ *   CAL_COMMAND("...")  envoie la commande à la sonde et affiche sa réponse
+ *   CAL_MEASURE(n)      affiche n mesures (1 par seconde) pour voir si c'est stable
+ *   CAL_WAIT(s)         attend s secondes
+ *
+ * Commandes EZO-EC utilisées :
+ *   Cal,clear        efface l'ancienne calibration
+ *   Cal,dry          point "sec" (sonde à l'air, propre et sèche)
+ *   Cal,low,<n>      point bas  : <n> = conductivité de la solution, en µS/cm
+ *   Cal,high,<n>     point haut : <n> = conductivité de la solution, en µS/cm
+ *   Cal,?            affiche l'état ("?CAL,2" = 2 points + sec)
+ */
+
+/* Tes solutions étalon, en µS/cm (à adapter à ce que tu as vraiment) */
+#define LOW_SOLUTION_USCM    "12880"
+#define HIGH_SOLUTION_USCM   "80000"
+
+static const struct cal_step calibration_steps[] = {
+    /* --- Point sec ---------------------------------------------------- */
+    CAL_MESSAGE("Sonde K10 branchee. Rince-la a l'eau distillee, seche-la et laisse-la A L'AIR."),
+    CAL_COMMAND("Cal,clear"),
+    CAL_MEASURE(3),
+    CAL_COMMAND("Cal,dry"),
+
+    /* --- Point bas ---------------------------------------------------- */
+    CAL_MESSAGE("Plonge la sonde dans la solution BASSE (" LOW_SOLUTION_USCM " uS/cm)."),
+    CAL_WAIT(30),                       /* laisse la mesure se stabiliser */
+    CAL_MEASURE(5),                     /* regarde si les valeurs sont stables */
+    CAL_COMMAND("Cal,low," LOW_SOLUTION_USCM),
+
+    /* --- Point haut --------------------------------------------------- */
+    CAL_MESSAGE("Rince la sonde, puis plonge-la dans la solution HAUTE (" HIGH_SOLUTION_USCM " uS/cm)."),
+    CAL_WAIT(30),
+    CAL_MEASURE(5),
+    CAL_COMMAND("Cal,high," HIGH_SOLUTION_USCM),
+
+    /* --- Vérification ------------------------------------------------- */
+    CAL_COMMAND("Cal,?"),               /* doit répondre ?CAL,2 */
+    CAL_MESSAGE("Termine. Rince la sonde."),
+};
+
+/* ================================================================== */
+/* 4. PROFIL                                                          */
 /* ================================================================== */
 
 const struct sensor_profile ezo_ec_profile = {
@@ -79,4 +126,6 @@ const struct sensor_profile ezo_ec_profile = {
     .acq_period_ms = 1000,
     .acq_timeout_ms = 900,           /* < acq_period_ms */
     .parse = parse,
+    .cal_steps = calibration_steps,
+    .n_cal_steps = ARRAY_SIZE(calibration_steps),
 };

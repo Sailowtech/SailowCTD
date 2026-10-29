@@ -7,6 +7,7 @@
 
 #include "storage/ctd_storage.h"
 #include "acquisition.h"
+#include "calibration.h"
 #include "ble.h"
 
 #include <string.h>
@@ -29,7 +30,20 @@ static void send_raw(const struct sensor_profile *sp, const char *txt)
         return;
     }
 
-    sensor_bus_uart_send_raw(txt, sp->eol);
+    if (sp->build_request) {
+        /* checksum et fin de ligne ajoutés par le profil du capteur */
+        char frame[SENSOR_LINE_MAX];
+        size_t n = sp->build_request(txt, frame, sizeof(frame) - 1);
+
+        if (n == 0) {
+            printk("<< commande trop longue\n");
+            return;
+        }
+        frame[n] = '\0';
+        sensor_bus_uart_send_raw(frame, "");
+    } else {
+        sensor_bus_uart_send_raw(txt, sp->eol);
+    }
 
     k_timepoint_t end = sys_timepoint_calc(K_MSEC(RAW_WAIT_MS));
     uint8_t b;
@@ -51,31 +65,6 @@ static void send_raw(const struct sensor_profile *sp, const char *txt)
     printk(got ? "\n" : "(rien recu)\n");
 }
 
-/* Lit une ligne au clavier (avec écho et backspace). Retourne la longueur. */
-static size_t read_user_line(char *buf, size_t size)
-{
-    size_t pos = 0;
-
-    while (1) {
-        int c = console_getchar();
-
-        if (c < 0) {
-            continue;
-        }
-        if (c == '\r' || c == '\n') {
-            printk("\n");
-            buf[pos] = '\0';
-            return pos;
-        } else if ((c == 0x08 || c == 0x7F) && pos > 0) {
-            pos--;
-            printk("\b \b");
-        } else if (c >= 32 && c < 127 && pos < size - 1) {
-            buf[pos++] = (char)c;
-            printk("%c", c);
-        }
-    }
-}
-
 int main(void)
 {
     char cmd[64];
@@ -85,17 +74,19 @@ int main(void)
 
     acquisition_start();   /* initialise aussi le bus capteurs (UART + I2C) */
     ble_start();
-    printk("Commandes: start, reset, read, tx <0|1> <texte>  (0=RINKO, 1=EZO)\n");
+    printk("Commandes: start, reset, read, cal, tx <0|1> <texte>  (0=RINKO, 1=EZO)\n");
 
     while (1) {
         printk("> ");
-        if (read_user_line(cmd, sizeof(cmd)) == 0) {
+        if (console_read_line(cmd, sizeof(cmd)) == 0) {
             continue;
         }
         if (strcmp(cmd, "read") == 0) {
             ctd_storage_dump();
         } else if (strcmp(cmd, "start") == 0) {
             acquisition_trigger();
+        } else if (strcmp(cmd, "cal") == 0) {
+            calibration_run();
         } else if (strcmp(cmd, "reset") == 0) {
             printk("Effacement...\n");
             int rc = ctd_storage_erase();
