@@ -1107,7 +1107,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "4cf7a645-051a-4801-9533-e5cebe1850aa")
-		(property "Reference" "R4"
+		(property "Reference" "R3_5V1"
 			(at 101.6 82.5499 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1129,7 +1129,7 @@
 				(justify right)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
 			(at 100.838 83.82 90)
 			(hide yes)
 			(show_name no)
@@ -1171,7 +1171,7 @@
 		(instances
 			(project "hardware_CTD"
 				(path "/e6e568a1-6ba5-40b8-8746-64908fd71af1/9973b8ce-506e-40e9-87a1-43bd62116023"
-					(reference "R4")
+					(reference "R3_5V1")
 					(unit 1)
 				)
 			)
@@ -1189,7 +1189,7 @@
 		(in_pos_files yes)
 		(dnp no)
 		(uuid "51f326ea-b354-4a9e-bb91-afd972d4cda4")
-		(property "Reference" "L2"
+		(property "Reference" "L1_5V1"
 			(at 168.91 104.902 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1209,7 +1209,7 @@
 				)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "CIGT201608EM2R2MNE:RES_CIGT201608_SAM-L"
 			(at 171.45 102.87 0)
 			(hide yes)
 			(show_name no)
@@ -1231,7 +1231,7 @@
 				)
 			)
 		)
-		(property "Description" "Inductor"
+		(property "Description" "CIGT201608EM2R2MNE"
 			(at 171.45 102.87 0)
 			(hide yes)
 			(show_name no)
@@ -1251,7 +1251,7 @@
 		(instances
 			(project "hardware_CTD"
 				(path "/e6e568a1-6ba5-40b8-8746-64908fd71af1/9973b8ce-506e-40e9-87a1-43bd62116023"
-					(reference "L2")
+					(reference "L1_5V1")
 					(unit 1)
 				)
 			)
@@ -1270,7 +1270,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "6d2be99f-ad06-4bb4-81e3-85c023aa0049")
-		(property "Reference" "R5"
+		(property "Reference" "R2_5V1"
 			(at 186.69 76.1999 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1292,7 +1292,7 @@
 				(justify right)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
 			(at 185.928 77.47 90)
 			(hide yes)
 			(show_name no)
@@ -1334,7 +1334,7 @@
 		(instances
 			(project "hardware_CTD"
 				(path "/e6e568a1-6ba5-40b8-8746-64908fd71af1/9973b8ce-506e-40e9-87a1-43bd62116023"
-					(reference "R5")
+					(reference "R2_5V1")
 					(unit 1)
 				)
 			)
@@ -1353,7 +1353,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "81ad58cb-a7ef-489a-ac8e-b571969e7b75")
-		(property "Reference" "U5"
+		(property "Reference" "TPS629210_5V1"
 			(at 134.62 85.09 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1373,7 +1373,7 @@
 				)
 			)
 		)
-		(property "Footprint" "SOT_9210DRLR_TEX"
+		(property "Footprint" "TSP629210:SOT_9210DRLR_TEX-M"
 			(at 165.1 95.25 0)
 			(hide yes)
 			(show_name no)
@@ -1435,7 +1435,7 @@
 		(instances
 			(project "hardware_CTD"
 				(path "/e6e568a1-6ba5-40b8-8746-64908fd71af1/9973b8ce-506e-40e9-87a1-43bd62116023"
-					(reference "U5")
+					(reference "TPS629210_5V1")
 					(unit 1)
 				)
 			)
@@ -1454,7 +1454,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "b0b8777f-6748-47ae-bae0-7e4088e588f2")
-		(property "Reference" "R6"
+		(property "Reference" "R1_5V1"
 			(at 186.69 85.0899 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1476,7 +1476,7 @@
 				(justify right)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
 			(at 185.928 86.36 90)
 			(hide yes)
 			(show_name no)
@@ -1518,7 +1518,7 @@
 		(instances
 			(project "hardware_CTD"
 				(path "/e6e568a1-6ba5-40b8-8746-64908fd71af1/9973b8ce-506e-40e9-87a1-43bd62116023"
-					(reference "R6")
+					(reference "R1_5V1")
 					(unit 1)
 				)
 			)
@@ -1536,7 +1536,7 @@
 		(in_pos_files yes)
 		(dnp no)
 		(uuid "b9e09a03-58b2-4894-b3af-3e5c8d34f613")
-		(property "Reference" "C7"
+		(property "Reference" "C1_5V1"
 			(at 84.582 102.616 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1558,7 +1558,7 @@
 				(justify right)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder"
 			(at 91.7448 107.95 0)
 			(hide yes)
 			(show_name no)
@@ -1600,7 +1600,7 @@
 		(instances
 			(project "hardware_CTD"
 				(path "/e6e568a1-6ba5-40b8-8746-64908fd71af1/9973b8ce-506e-40e9-87a1-43bd62116023"
-					(reference "C7")
+					(reference "C1_5V1")
 					(unit 1)
 				)
 			)
@@ -1618,8 +1618,8 @@
 		(in_pos_files yes)
 		(dnp no)
 		(uuid "cb983732-a525-4fa2-a264-da147c37127d")
-		(property "Reference" "C8"
-			(at 184.15 105.41 0)
+		(property "Reference" "C2_5V1"
+			(at 187.96 105.664 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -1640,7 +1640,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder"
 			(at 178.1048 110.49 0)
 			(hide yes)
 			(show_name no)
@@ -1682,7 +1682,7 @@
 		(instances
 			(project "hardware_CTD"
 				(path "/e6e568a1-6ba5-40b8-8746-64908fd71af1/9973b8ce-506e-40e9-87a1-43bd62116023"
-					(reference "C8")
+					(reference "C2_5V1")
 					(unit 1)
 				)
 			)

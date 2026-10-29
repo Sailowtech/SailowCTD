@@ -1630,7 +1630,7 @@
 		(in_pos_files yes)
 		(dnp no)
 		(uuid "09b6640e-2bff-4010-98a6-780b1aef4301")
-		(property "Reference" "C1"
+		(property "Reference" "C1_QUARTZ1"
 			(at 90.678 115.57 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1652,7 +1652,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder"
 			(at 88.5952 120.65 0)
 			(hide yes)
 			(show_name no)
@@ -1694,7 +1694,7 @@
 		(instances
 			(project "hardware_CTD"
 				(path "/e6e568a1-6ba5-40b8-8746-64908fd71af1/ad3be02c-d128-44c2-91a6-aed585238ae7"
-					(reference "C1")
+					(reference "C1_QUARTZ1")
 					(unit 1)
 				)
 			)
@@ -1712,7 +1712,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "3d6ebe73-9085-4597-a60d-aec18f4de269")
-		(property "Reference" "C4"
+		(property "Reference" "C_SC16"
 			(at 99.06 59.6899 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1734,7 +1734,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder"
 			(at 96.2152 64.77 0)
 			(hide yes)
 			(show_name no)
@@ -1776,7 +1776,7 @@
 		(instances
 			(project "hardware_CTD"
 				(path "/e6e568a1-6ba5-40b8-8746-64908fd71af1/ad3be02c-d128-44c2-91a6-aed585238ae7"
-					(reference "C4")
+					(reference "C_SC16")
 					(unit 1)
 				)
 			)
@@ -1793,8 +1793,8 @@
 		(in_pos_files yes)
 		(dnp no)
 		(uuid "545139da-4e44-4e19-9574-4531db9d77e9")
-		(property "Reference" "C2"
-			(at 70.104 115.316 0)
+		(property "Reference" "C2_QUARTZ1"
+			(at 64.008 115.316 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -1815,7 +1815,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder"
 			(at 78.4352 120.65 0)
 			(hide yes)
 			(show_name no)
@@ -1857,7 +1857,7 @@
 		(instances
 			(project "hardware_CTD"
 				(path "/e6e568a1-6ba5-40b8-8746-64908fd71af1/ad3be02c-d128-44c2-91a6-aed585238ae7"
-					(reference "C2")
+					(reference "C2_QUARTZ1")
 					(unit 1)
 				)
 			)
@@ -1874,8 +1874,8 @@
 		(in_pos_files yes)
 		(dnp no)
 		(uuid "62926443-62fc-4b4a-b7c3-7db3b9f01ede")
-		(property "Reference" "Y1"
-			(at 77.724 102.616 90)
+		(property "Reference" "QUARTZ1"
+			(at 77.978 101.854 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -1896,7 +1896,7 @@
 				(justify right)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Crystal:Crystal_HC49-U_Vertical"
 			(at 87.63 104.14 0)
 			(hide yes)
 			(show_name no)
@@ -1938,7 +1938,7 @@
 		(instances
 			(project "hardware_CTD"
 				(path "/e6e568a1-6ba5-40b8-8746-64908fd71af1/ad3be02c-d128-44c2-91a6-aed585238ae7"
-					(reference "Y1")
+					(reference "QUARTZ1")
 					(unit 1)
 				)
 			)
@@ -1954,10 +1954,9 @@
 		(on_board yes)
 		(in_pos_files yes)
 		(dnp no)
-		(fields_autoplaced yes)
 		(uuid "7bbb65e8-d08d-4b99-87eb-a554296bd747")
-		(property "Reference" "U2"
-			(at 118.9833 59.69 0)
+		(property "Reference" "SC16ISP752"
+			(at 118.364 63.5 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -1969,6 +1968,7 @@
 		)
 		(property "Value" "SC16IS752IPW"
 			(at 118.9833 62.23 0)
+			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -2098,7 +2098,7 @@
 		(instances
 			(project "hardware_CTD"
 				(path "/e6e568a1-6ba5-40b8-8746-64908fd71af1/ad3be02c-d128-44c2-91a6-aed585238ae7"
-					(reference "U2")
+					(reference "SC16ISP752")
 					(unit 1)
 				)
 			)
@@ -2116,7 +2116,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "a6a0b449-2628-4aa1-98b7-ff7107eb86af")
-		(property "Reference" "R7"
+		(property "Reference" "R_IRQ1"
 			(at 82.55 74.9299 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2138,7 +2138,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
 			(at 78.232 76.2 90)
 			(hide yes)
 			(show_name no)
@@ -2180,7 +2180,7 @@
 		(instances
 			(project "hardware_CTD"
 				(path "/e6e568a1-6ba5-40b8-8746-64908fd71af1/ad3be02c-d128-44c2-91a6-aed585238ae7"
-					(reference "R7")
+					(reference "R_IRQ1")
 					(unit 1)
 				)
 			)
