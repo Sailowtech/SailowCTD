@@ -1,107 +1,116 @@
 /*
- * Profil capteur : Chelsea TriLux (fluoromètre 3 canaux), UART RS232 ASCII.
+ * Profil capteur : Chelsea TriLux (fluoromètre 3 canaux), UART RS232, 9600 8N1.
  *
- * Le TriLux mesure en continu dès la mise sous tension (1 Hz par défaut, 9600 8N1)
- * et envoie, sans requête :  "012.31, 006.10, 004.32\r\n"   (Ch0, Ch1, Ch2)
- * Pas de checksum, pas de nom de commande.
+ * Le TriLux mesure en continu et envoie une ligne par seconde, sans qu'on
+ * lui demande rien (« écoute seule ») :
  *
- * Profil "écoute seule" : acq_cmd vide + pas de build_request -> sensor_bus.c
- * n'envoie rien, vide le buffer et attend la ligne suivante.
+ * RÉPONSE   "012.31, 006.10, 004.32\r\n"
+ *              |       |       └ canal 2
+ *              |       └ canal 1
+ *              └ canal 0
  *
- * Canaux selon la référence (à adapter au capteur réel) :
+ * Pas de checksum, valeurs déjà en décimal : pas de conversion à faire.
+ *
+ * Canaux selon la référence du capteur (à adapter) :
  *   2125-022 : Chl-a, R-phycoérythrine, phycocyanine
  *   2125-050 : Chl-a, néphélomètre,     R-phycoérythrine
  *   2125-051 : Chl-a, néphélomètre,     phycocyanine
  * Unités : Chl-a en ug/L, néphélomètre en FTU, phycobilines en ug/L équiv. Chl-a.
+ *
+ * Pour un autre capteur : copier ce fichier, puis adapter les 3 parties :
+ *   1. RÉGLAGES   2. RÉPONSE   3. PROFIL
  */
 #include "sensor_profile.h"
 
+#include <ctype.h>
+#include <stdlib.h>
 #include <string.h>
 #include <errno.h>
 #include <stdbool.h>
 
-#define N_VALUES 3
+/* ================================================================== */
+/* 1. RÉGLAGES                                                        */
+/* ================================================================== */
+
+/* Les valeurs que parse() donne à acquisition.c, dans l'ordre de la ligne */
+#define OUT_CHANNEL_0   0
+#define OUT_CHANNEL_1   1
+#define OUT_CHANNEL_2   2
+#define OUT_COUNT       3
+
+/* Une valeur complète a toujours 3 chiffres avant le point : "012.31" */
+#define DIGITS_BEFORE_POINT   3
+
+/* ================================================================== */
+/* 2. RÉPONSE : "012.31, 006.10, 004.32" -> 3 nombres                 */
+/* ================================================================== */
 
 /*
- * "012.31" ou "-000.563" -> float. Format imposé : signe optionnel, exactement
- * 3 chiffres avant le point, 1 à 3 chiffres après. Ça rejette les lignes
- * tronquées au début (buffer vidé en plein milieu d'une trame).
+ * Si on commence à écouter au milieu d'une ligne, la première valeur est
+ * coupée ("2.31" au lieu de "012.31"). On la reconnaît car elle n'a pas
+ * 3 chiffres avant le point : on rejette alors toute la ligne.
  */
-static bool parse_value(char *s, float *out)
+static bool is_complete_value(const char *text)
 {
-    bool neg = false;
-    int nint = 0, nfrac = 0;
-    uint32_t mant = 0, div = 1;
-
-    while (*s == ' ') {
-        s++;
+    while (*text == ' ') {
+        text++;                           /* saute les espaces */
     }
-    size_t l = strlen(s);
-
-    while (l > 0 && s[l - 1] == ' ') {
-        s[--l] = '\0';
+    if (*text == '-' || *text == '+') {
+        text++;                           /* saute le signe */
     }
-
-    if (*s == '-') {
-        neg = true;
-        s++;
-    } else if (*s == '+') {
-        s++;
+    for (int i = 0; i < DIGITS_BEFORE_POINT; i++) {
+        if (!isdigit((unsigned char)text[i])) {
+            return false;
+        }
     }
-
-    for (; *s >= '0' && *s <= '9'; s++) {
-        mant = mant * 10 + (uint32_t)(*s - '0');
-        nint++;
-    }
-    if (nint != 3 || *s != '.') {
-        return false;
-    }
-    for (s++; *s >= '0' && *s <= '9'; s++) {
-        mant = mant * 10 + (uint32_t)(*s - '0');
-        div *= 10;
-        nfrac++;
-    }
-    if (*s != '\0' || nfrac < 1 || nfrac > 3) {
-        return false;
-    }
-
-    float v = (float)mant / (float)div;
-
-    *out = neg ? -v : v;
-    return true;
+    return text[DIGITS_BEFORE_POINT] == '.';
 }
 
-/* "012.31, 006.10, 004.32" -> {Ch0, Ch1, Ch2} */
-static int parse(const char *raw, float *out, size_t max)
+static int parse(const char *reply, float *out, size_t max)
 {
-    char line[SENSOR_LINE_MAX];
-    char *save;
-    int n = 0;
+    char text[SENSOR_LINE_MAX];
+    int count = 0;
 
-    if (max < N_VALUES) {
-        return -ENOMEM;
-    }
-    if (strlen(raw) >= sizeof(line)) {
+    if (max < OUT_COUNT || strlen(reply) >= sizeof(text)) {
         return -EBADMSG;
     }
-    strcpy(line, raw);
+    strcpy(text, reply);                  /* strtok_r modifie le texte : on travaille sur une copie */
 
-    for (char *t = strtok_r(line, ",", &save); t; t = strtok_r(NULL, ",", &save)) {
-        if (n >= N_VALUES || !parse_value(t, &out[n])) {
-            return -EBADMSG;
+    /* On découpe à chaque virgule et on convertit chaque morceau */
+    char *save;
+
+    for (char *piece = strtok_r(text, ",", &save); piece; piece = strtok_r(NULL, ",", &save)) {
+        char *end;
+
+        if (count >= OUT_COUNT || !is_complete_value(piece)) {
+            return -EBADMSG;              /* trop de valeurs, ou valeur coupée */
         }
-        n++;
+        out[count] = strtof(piece, &end); /* texte -> nombre décimal (ignore les espaces) */
+        while (*end == ' ') {
+            end++;                        /* espaces après le nombre : autorisés */
+        }
+        if (*end != '\0') {
+            return -EBADMSG;              /* caractères en trop */
+        }
+        count++;
     }
-    return (n == N_VALUES) ? n : -EBADMSG;
+    return (count == OUT_COUNT) ? count : -EBADMSG;   /* pas assez de valeurs = erreur */
 }
+
+/* ================================================================== */
+/* 3. PROFIL                                                          */
+/* ================================================================== */
+
+/* Pas de calibration par la liaison série : .cal_steps reste vide (NULL).
+ * Même principe que ezo.c si besoin : CAL_MESSAGE / CAL_MEASURE / CAL_WAIT. */
 
 const struct sensor_profile trilux_profile = {
     .name = "TriLux",
     .bus = SENSOR_BUS_UART,
     .eol = "\r\n",
-    .acq_cmd = "",                 /* écoute seule : rien n'est envoyé */
-    .acq_period_ms = 3000,         /* le capteur sort 1 ligne/s ; on en garde 1 sur 2 */
-    .acq_timeout_ms = 2500,        /* > 1 s : on attend la prochaine ligne complète */
+    .acq_cmd = "",                   /* écoute seule : rien n'est envoyé */
+    .acq_period_ms = 3000,           /* le capteur sort 1 ligne/s ; on en garde 1 sur 3 */
+    .acq_timeout_ms = 2500,          /* > 1 s : on attend la prochaine ligne complète */
     .build_request = NULL,
     .parse = parse,
 };

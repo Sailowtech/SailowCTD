@@ -12,6 +12,31 @@ enum sensor_bus {
 };
 
 /*
+ * Étapes de calibration, décrites dans sensors/<capteur>.c (voir ezo.c).
+ *   CAL_MESSAGE("texte")   affiche une consigne, attend Entrée (q = annuler)
+ *   CAL_COMMAND("cmd")     envoie la commande au capteur et affiche sa réponse
+ *   CAL_MEASURE(n)         affiche n mesures (1 par seconde) pour voir si c'est stable
+ *   CAL_WAIT(s)            attend s secondes
+ */
+enum cal_step_type {
+    CAL_STEP_MESSAGE,
+    CAL_STEP_COMMAND,
+    CAL_STEP_MEASURE,
+    CAL_STEP_WAIT,
+};
+
+struct cal_step {
+    enum cal_step_type type;
+    const char *text;    /* MESSAGE : consigne, COMMAND : commande */
+    uint32_t value;      /* MEASURE : nombre de mesures, WAIT : secondes */
+};
+
+#define CAL_MESSAGE(txt)   { .type = CAL_STEP_MESSAGE, .text = (txt) }
+#define CAL_COMMAND(cmd)   { .type = CAL_STEP_COMMAND, .text = (cmd) }
+#define CAL_MEASURE(n)     { .type = CAL_STEP_MEASURE, .value = (n) }
+#define CAL_WAIT(s)        { .type = CAL_STEP_WAIT,    .value = (s) }
+
+/*
  * Profil d'un capteur : tout ce qui lui est propre (trames, checksum,
  * conversion) est dans sensors/<capteur>.c.
  */
@@ -33,16 +58,24 @@ struct sensor_profile {
      * Remplit out[] avec les valeurs physiques (°C, µmol/L, ...).
      * Retourne le nombre de valeurs (>0) ou un code négatif. */
     int (*parse)(const char *line, float *out, size_t max);
+
+    /* Étapes de calibration (voir cal_step ci-dessus). NULL = pas de calibration. */
+    const struct cal_step *cal_steps;
+    uint8_t n_cal_steps;
 };
 
 extern const struct sensor_profile rinko_ft_profile;
 extern const struct sensor_profile ezo_ec_profile;
-extern const struct sensor_profile trilux_profile;
 
-/* Table des capteurs acquis par "start" (sensors/sensors.c) */
+/*
+ * Table des capteurs acquis par "start".
+ * Ordre = identifiant du capteur stocké dans chaque enregistrement (0, 1, ...).
+ * Pour ajouter un capteur : extern ci-dessus, une ligne ici, N_SENSORS + 1,
+ * et un thread d'acquisition de plus dans acquisition.c.
+ */
 #define N_SENSORS 2
 static const struct sensor_profile *const sensors[N_SENSORS] = {
-    [0] = &trilux_profile,   /* UART */
+    [0] = &rinko_ft_profile,   /* UART */
     [1] = &ezo_ec_profile,     /* I2C  */
 };
 

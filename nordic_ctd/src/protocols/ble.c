@@ -7,8 +7,8 @@
 #include <errno.h>
 
 #include "ble.h"
-#include "acquisition.h"
-#include "storage/ctd_storage.h"
+#include "../acquisition.h"
+#include "../storage/ctd_storage.h"
 
 /* ------------------------------------------------------------------ */
 /* Annonce et connexion                                               */
