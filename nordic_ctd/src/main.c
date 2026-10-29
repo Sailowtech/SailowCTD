@@ -7,8 +7,8 @@
 
 #include "storage/ctd_storage.h"
 #include "acquisition.h"
-#include "calibration.h"
-#include "ble.h"
+#include "protocols/calibration.h"
+#include "protocols/ble.h"
 
 #include <string.h>
 #include <stdlib.h>

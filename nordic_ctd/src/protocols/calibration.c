@@ -7,8 +7,8 @@
 #include <math.h>
 #include <stdbool.h>
 
-#include "sensors/sensor_profile.h"
-#include "protocols/sensor_bus.h"
+#include "../sensors/sensor_profile.h"
+#include "sensor_bus.h"
 
 #define CAL_REPLY_TIMEOUT_MS  3000   /* attente max de la réponse à une commande */
 
