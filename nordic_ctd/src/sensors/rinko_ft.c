@@ -1,129 +1,154 @@
 /*
  * Profil capteur : RINKO FT (ARO-FT), UART.
- * Requête : "stdo,CS,\r\n"   Réponse : "tdo,TTTT,DDDD,CS,\r\n"
- * CS = ~(somme des octets) & 0xFF, en 2 caractères hex, calculé sur "stdo," / "tdo,TTTT,DDDD,".
  *
- * Pour un autre capteur : copier ce fichier et adapter build_request() / parse().
+ * ENVOI     "stdo,CS,\r\n"
+ * RÉPONSE   "stdo,TTTT,DDDD,CS,\r\n"
+ *             |     |     |    └ checksum        (2 caractères hexadécimaux)
+ *             |     |     └ oxygène brut        (4 caractères hexadécimaux)
+ *             |     └ température brute         (4 caractères hexadécimaux)
+ *             └ nom de la commande
+ *
+ * Pour un autre capteur : copier ce fichier, puis adapter les 5 parties :
+ *   1. RÉGLAGES   2. CHECKSUM   3. REQUÊTE   4. RÉPONSE   5. PROFIL
  */
 #include "sensor_profile.h"
 
+#include <stdlib.h>
 #include <string.h>
 #include <errno.h>
 #include <stdbool.h>
+#include <zephyr/sys/printk.h>
 
-/* --- Checksum ---------------------------------------------------------- */
+/* ================================================================== */
+/* 1. RÉGLAGES : tout ce qu'on peut vouloir changer                   */
+/* ================================================================== */
 
-static uint8_t checksum(const char *data, size_t len)
+/* Conversion : température [°C] = TTTT / 1000 - 5 */
+#define TEMP_RAW_PER_DEGREE   1000.0f
+#define TEMP_OFFSET_DEGREES   5.0f
+
+/* Conversion : oxygène [µmol/L] = DDDD / 100 */
+#define OXYGEN_RAW_PER_UNIT   100.0f
+
+/* Les valeurs que parse() donne à acquisition.c, dans cet ordre */
+#define OUT_TEMPERATURE       0
+#define OUT_OXYGEN            1
+#define OUT_COUNT             2
+
+/* ================================================================== */
+/* 2. CHECKSUM : on additionne les caractères, puis on inverse les bits */
+/* ================================================================== */
+
+static uint8_t checksum(const char *text, size_t length)
 {
-    uint32_t acc = 0;
+    uint8_t sum = 0;                  /* uint8_t : repart de 0 après 255 */
 
-    for (size_t i = 0; i < len; i++) {
-        acc += (uint8_t)data[i];
+    for (size_t i = 0; i < length; i++) {
+        sum += text[i];
     }
-    return (uint8_t)(~acc & 0xFF);
+    return ~sum;                      /* ~ inverse tous les bits */
 }
 
-static int hex_digit(char c)
-{
-    if (c >= '0' && c <= '9') return c - '0';
-    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-    return -1;
-}
-
-/* "1A2B" (exactement 4 caractères hex) -> entier */
-static bool hex4(const char *s, uint32_t *out)
-{
-    uint32_t v = 0;
-
-    if (strlen(s) != 4) {
-        return false;
-    }
-    for (int i = 0; i < 4; i++) {
-        int d = hex_digit(s[i]);
-
-        if (d < 0) {
-            return false;
-        }
-        v = (v << 4) | (uint32_t)d;
-    }
-    *out = v;
-    return true;
-}
-
-/* --- Requête : "cmd,CS,\r\n" ------------------------------------------- */
+/* ================================================================== */
+/* 3. REQUÊTE : "commande,CS,\r\n"                                    */
+/* ================================================================== */
 
 static size_t build_request(const char *cmd, char *out, size_t size)
 {
-    static const char hexdig[] = "0123456789ABCDEF";
-    size_t n = strlen(cmd);
+    /* Étape 1 : "stdo," */
+    int length = snprintk(out, size, "%s,", cmd);
 
-    if (n + 6 > size) {                 /* ",CS," + "\r\n" */
+    if (length < 0 || (size_t)length + 5 > size) {   /* 5 = "CS,\r\n" */
         return 0;
     }
-    memcpy(out, cmd, n);
-    out[n++] = ',';
-    uint8_t cs = checksum(out, n);      /* couvre "cmd," */
-    out[n++] = hexdig[cs >> 4];
-    out[n++] = hexdig[cs & 0x0F];
-    out[n++] = ',';
-    out[n++] = '\r';
-    out[n++] = '\n';
-    return n;
+
+    /* Étape 2 : checksum de "stdo," */
+    uint8_t cs = checksum(out, length);
+
+    /* Étape 3 : "stdo,CS,\r\n"  (%02X = 2 caractères hexadécimaux) */
+    length += snprintk(out + length, size - length, "%02X,\r\n", cs);
+    return length;
 }
 
-/* --- Réponse : "tdo,TTTT,DDDD,CS," -> {température, O2} ---------------- */
-/*
- * Temp [°C]     = TTTT/1000 - 5   (0000 : < -5 ; FFFF : > 40)
- * DO [µmol/L]   = DDDD/100        (FFFF : > 425)
- * Les valeurs saturées sont converties telles quelles.
- */
-static int parse(const char *raw, float *out, size_t max)
-{
-    char line[SENSOR_LINE_MAX];
-    size_t len = strlen(raw);
+/* ================================================================== */
+/* 4. RÉPONSE : vérifier le checksum, puis convertir                  */
+/* ================================================================== */
 
-    if (max < 2) {
+/* "1A2B" -> 6699. Retourne false si ce n'est pas 4 caractères hexadécimaux. */
+static bool read_hex4(const char *text, uint32_t *value)
+{
+    char *end;
+
+    if (strlen(text) != 4) {
+        return false;
+    }
+    *value = strtoul(text, &end, 16);     /* 16 = hexadécimal */
+    return *end == '\0';
+}
+
+/* reply = "stdo,TTTT,DDDD,CS,"  (sans \r\n) */
+static int parse(const char *reply, float *out, size_t max)
+{
+    char text[SENSOR_LINE_MAX];
+    size_t length = strlen(reply);
+
+    if (max < OUT_COUNT) {
         return -ENOMEM;
     }
-    if (len < 4 || len >= sizeof(line) || raw[len - 1] != ',' || raw[len - 4] != ',') {
+    if (length < 4 || length >= sizeof(text)) {
         return -EBADMSG;
     }
 
-    int hi = hex_digit(raw[len - 3]);
-    int lo = hex_digit(raw[len - 2]);
+    /* --- Étape 1 : le checksum reçu est-il le bon ? ----------------- */
+    /* La réponse finit par ",CS," : on isole les 2 caractères CS */
+    char received_text[3] = { reply[length - 3], reply[length - 2], '\0' };
+    char *end;
+    long received = strtol(received_text, &end, 16);
 
-    if (hi < 0 || lo < 0 || checksum(raw, len - 3) != (uint8_t)((hi << 4) | lo)) {
+    if (reply[length - 4] != ',' || reply[length - 1] != ',' || *end != '\0') {
+        return -EBADMSG;
+    }
+    /* Le checksum couvre tout ce qui le précède (virgule comprise) */
+    if (checksum(reply, length - 3) != received) {
         return -EBADMSG;
     }
 
-    memcpy(line, raw, len - 4);         /* retire ",CS," */
-    line[len - 4] = '\0';
+    /* --- Étape 2 : couper en morceaux  "stdo" / "TTTT" / "DDDD" ----- */
+    memcpy(text, reply, length - 4);      /* on enlève ",CS," */
+    text[length - 4] = '\0';
 
     char *save;
-    char *name = strtok_r(line, ",", &save);
-    char *t = strtok_r(NULL, ",", &save);
-    char *d = strtok_r(NULL, ",", &save);
-    uint32_t traw, draw;
+    char *name        = strtok_r(text, ",", &save);
+    char *temp_text   = strtok_r(NULL, ",", &save);
+    char *oxygen_text = strtok_r(NULL, ",", &save);
+    char *too_much    = strtok_r(NULL, ",", &save);   /* doit rester vide */
 
-    if (!name || (strcmp(name, "tdo") != 0 && strcmp(name, "stdo") != 0) ||
-        !t || !d || strtok_r(NULL, ",", &save) ||
-        !hex4(t, &traw) || !hex4(d, &draw)) {
+    if (!name || !temp_text || !oxygen_text || too_much) {
         return -EBADMSG;
     }
 
-    out[0] = ((int32_t)traw - 5000) / 1000.0f;   /* Temp, °C */
-    out[1] = draw / 100.0f;                      /* DO, µmol/L */
-    return 2;
+    /* --- Étape 3 : hexadécimal -> nombre -> valeur physique --------- */
+    uint32_t temp_raw, oxygen_raw;
+
+    if (!read_hex4(temp_text, &temp_raw) || !read_hex4(oxygen_text, &oxygen_raw)) {
+        return -EBADMSG;
+    }
+    out[OUT_TEMPERATURE] = temp_raw / TEMP_RAW_PER_DEGREE - TEMP_OFFSET_DEGREES;
+    out[OUT_OXYGEN]      = oxygen_raw / OXYGEN_RAW_PER_UNIT;
+    return OUT_COUNT;
 }
+
+/* ================================================================== */
+/* 5. PROFIL                                                          */
+/* ================================================================== */
 
 const struct sensor_profile rinko_ft_profile = {
     .name = "RINKO FT",
     .bus = SENSOR_BUS_UART,
     .eol = "\r\n",
     .acq_cmd = "stdo",
-    .acq_period_ms = 1000,
-    .acq_timeout_ms = 900,
+    .acq_period_ms = 1000,           /* le capteur mesure ~1 fois par seconde */
+    .acq_timeout_ms = 900,           /* < acq_period_ms */
     .build_request = build_request,
     .parse = parse,
 };
