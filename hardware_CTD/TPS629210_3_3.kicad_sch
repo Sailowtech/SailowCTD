@@ -1105,10 +1105,9 @@
 		(on_board yes)
 		(in_pos_files yes)
 		(dnp no)
-		(fields_autoplaced yes)
 		(uuid "2cdf0f9a-ec04-486d-90a7-00cf270960ec")
 		(property "Reference" "TPS629210_3_3V1"
-			(at 146.05 83.82 0)
+			(at 146.304 86.614 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -1119,6 +1118,7 @@
 		)
 		(property "Value" "XPS629210DRLR"
 			(at 146.05 86.36 0)
+			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -1208,7 +1208,7 @@
 		(dnp no)
 		(uuid "3a055dc7-ca67-4c26-a72f-8e76041e66ef")
 		(property "Reference" "C2_3_3V1"
-			(at 201.422 104.14 0)
+			(at 202.946 104.14 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -1301,7 +1301,7 @@
 				(justify right)
 			)
 		)
-		(property "Value" "9.31kOhms"
+		(property "Value" "9.31k"
 			(at 113.03 83.8199 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1384,7 +1384,7 @@
 				(justify right)
 			)
 		)
-		(property "Value" "619kOhms"
+		(property "Value" "619k"
 			(at 198.12 86.3599 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1456,7 +1456,7 @@
 		(dnp no)
 		(uuid "6105d0f5-df13-4bfa-a73d-a1f0dc79bc5c")
 		(property "Reference" "C1_3_3V1"
-			(at 93.472 101.346 0)
+			(at 91.186 101.346 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -1618,7 +1618,7 @@
 		(dnp no)
 		(uuid "f0589e37-4162-4240-80ed-6212fb8d6d42")
 		(property "Reference" "R2_3_3V1"
-			(at 205.232 74.93 0)
+			(at 206.502 75.184 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -1628,8 +1628,8 @@
 				(justify left)
 			)
 		)
-		(property "Value" "137kOhms"
-			(at 207.772 77.47 0)
+		(property "Value" "137k"
+			(at 202.692 77.724 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects

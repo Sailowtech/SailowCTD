@@ -60,7 +60,7 @@
           "hatch_smoothing_level": 0,
           "hatch_smoothing_value": 0.1,
           "hatch_thickness": 1.0,
-          "min_clearance": 0.5,
+          "min_clearance": 0.3,
           "min_island_area": 10.0,
           "min_thickness": 0.25,
           "pad_connection": 1,
@@ -615,12 +615,24 @@
           "label": "Datasheet",
           "name": "Datasheet",
           "show": true
+        },
+        {
+          "group_by": false,
+          "label": "#",
+          "name": "${ITEM_NUMBER}",
+          "show": false
+        },
+        {
+          "group_by": false,
+          "label": "Description",
+          "name": "Description",
+          "show": false
         }
       ],
       "filter_string": "",
       "group_symbols": true,
       "include_excluded_from_bom": true,
-      "name": "Default Editing",
+      "name": "",
       "sort_asc": true,
       "sort_field": "Reference"
     },
@@ -665,7 +677,7 @@
         "uuid": "e6e568a1-6ba5-40b8-8746-64908fd71af1"
       }
     ],
-    "used_designators": "#PWR1-39,C1-16,C1_3_3V1,C1_5V1,C1_QUARTZ1,C2_3_3V1,C2_5V1,C2_QUARTZ1,CONN_SENSOR1,C_SD1,Cbypass1,D1,ISP1807\\-LR\\-RS1,J1-4,J\\-TAG1,L1-2,L1_3_3V1,L1_5V1,MAX3233,MAX3232_IN1,MAX3232_OUT1,MICRO_SD_SOCKET1,QUARTZ1,R1-26,R1_3_3V1,R1_5V1,R2_3_3V1,R2_5V1,R3_3_3V1,R3_5V1,RS232_OUTPUT1,R_CARD_D1,R_IRQ1,R_RTC1,SOURCE1,TPS629210_3_3V1,TPS629210_5V1,U1-6,UISP1807\\-LR\\-RS1,Y1-2",
+    "used_designators": "#PWR1-55,C1-16,C1_3_3V1,C1_5V1,C1_QUARTZ1,C2_3_3V1,C2_5V1,C2_QUARTZ1,CONN_GPIO1-2,CONN_JTAG1,CONN_POWER1-2,CONN_SENSOR1,CONN_UART1,C_12V1,C_3.3V1,C_SD1-2,Cbypass1,D1,DMP3099L1,ISP1807\\-LR\\-RS1,J1-4,J\\-TAG1,JP1-14,JP_SCL1,JP_SDA1,L1-2,L1_3_3V1,L1_5V1,MAX3233,MAX3232_IN1,MAX3232_OUT1,MICRO_SD_SOCKET1,Q1-2,QUARTZ1,R1-26,R1_3_3V1,R1_5V1,R2_3_3V1,R2_5V1,R3_3_3V1,R3_5V1,RS232_OUTPUT1,R_CARD_D1,R_CS1,R_IRQ1,R_MISO1,R_MOS1,R_MOSI1,R_RTC1-2,R_SCL1,R_SDA1,SOURCE1,STACK_GPIO1,STACK_POWER1,TP1-31,TPS629210_3_3V1,TPS629210_5V1,TP_3.3V1,TP_32K1,TP_5V1,TP_CS1,TP_IN_CON1,TP_MISO1,TP_MOSI1-2,TP_OUT_CON1,TP_RTS_R1,TP_R_JTAG1,TP_SCK1,TP_SCL1,TP_SDA1,TP_SDCLK1,TP_SD_D1,TP_SQW1,TP_SWDIO1,TP_SWQ1,U1-6,UISP1807\\-LR\\-RS1,USB_C1,Y1-2",
     "variants": []
   },
   "sheets": [
