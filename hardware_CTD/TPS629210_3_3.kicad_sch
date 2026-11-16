@@ -1116,7 +1116,7 @@
 				)
 			)
 		)
-		(property "Value" "XPS629210DRLR"
+		(property "Value" "TPS629210DRLR"
 			(at 146.05 86.36 0)
 			(hide yes)
 			(show_name no)
@@ -1152,6 +1152,17 @@
 			)
 		)
 		(property "Description" ""
+			(at 176.53 93.98 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 176.53 93.98 0)
 			(hide yes)
 			(show_name no)
@@ -1240,7 +1251,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "22uF_C_0805"
 			(at 190.5 105.41 0)
 			(hide yes)
 			(show_name no)
@@ -1252,6 +1263,17 @@
 			)
 		)
 		(property "Description" "Unpolarized capacitor"
+			(at 190.5 105.41 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 190.5 105.41 0)
 			(hide yes)
 			(show_name no)
@@ -1323,7 +1345,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "9.31k_R_0805"
 			(at 110.49 82.55 0)
 			(hide yes)
 			(show_name no)
@@ -1335,6 +1357,17 @@
 			)
 		)
 		(property "Description" "Resistor"
+			(at 110.49 82.55 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 110.49 82.55 0)
 			(hide yes)
 			(show_name no)
@@ -1406,7 +1439,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "619k_R_0805"
 			(at 195.58 85.09 0)
 			(hide yes)
 			(show_name no)
@@ -1418,6 +1451,17 @@
 			)
 		)
 		(property "Description" "Resistor"
+			(at 195.58 85.09 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 195.58 85.09 0)
 			(hide yes)
 			(show_name no)
@@ -1488,7 +1532,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "4.7uF C_0805"
 			(at 104.14 102.87 0)
 			(hide yes)
 			(show_name no)
@@ -1500,6 +1544,17 @@
 			)
 		)
 		(property "Description" "Unpolarized capacitor"
+			(at 104.14 102.87 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 104.14 102.87 0)
 			(hide yes)
 			(show_name no)
@@ -1568,7 +1623,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "CIGT201610LH2R2MNE"
 			(at 182.88 101.6 0)
 			(hide yes)
 			(show_name no)
@@ -1581,6 +1636,17 @@
 		)
 		(property "Description" "CIGT201608EM2R2MNE"
 			(at 182.88 101.6 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
+			(at 182.88 101.6 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1650,7 +1716,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "137k_R_0805"
 			(at 195.58 76.2 0)
 			(hide yes)
 			(show_name no)
@@ -1662,6 +1728,17 @@
 			)
 		)
 		(property "Description" "Resistor"
+			(at 195.58 76.2 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 195.58 76.2 0)
 			(hide yes)
 			(show_name no)
