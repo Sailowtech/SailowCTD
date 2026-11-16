@@ -7192,6 +7192,105 @@
 			)
 			(embedded_fonts no)
 		)
+		(symbol "Mechanical:MountingHole"
+			(pin_names
+				(offset 1.016)
+			)
+			(exclude_from_sim no)
+			(in_bom no)
+			(on_board yes)
+			(in_pos_files yes)
+			(duplicate_pin_numbers_are_jumpers no)
+			(property "Reference" "H"
+				(at 0 5.08 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "MountingHole"
+				(at 0 3.175 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" ""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Datasheet" ""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Description" "Mounting Hole without connection"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_keywords" "mounting hole"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_fp_filters" "MountingHole*"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(symbol "MountingHole_0_1"
+				(circle
+					(center 0 0)
+					(radius 1.27)
+					(stroke
+						(width 1.27)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
 		(symbol "Transistor_FET:DMP3099L"
 			(pin_names
 				(offset 0)
@@ -7632,16 +7731,6 @@
 			)
 		)
 		(uuid "0fd03139-22cb-48c5-a258-b0dae132273a")
-	)
-	(text "NOUBLIE PAS PROTECTION POUR 3.3V ALIM DE ISP A CAUSE DE L USB\n"
-		(exclude_from_sim no)
-		(at 223.52 172.212 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-		)
-		(uuid "1b7209f9-d2ef-49d0-9782-817500c6e287")
 	)
 	(text "1\n"
 		(exclude_from_sim no)
@@ -10139,6 +10228,17 @@
 				)
 			)
 		)
+		(property "Package" ""
+			(at 110.49 124.46 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
 		(pin "1"
 			(uuid "cd3981c1-3eca-4708-beca-dfc4677804a7")
 		)
@@ -10300,6 +10400,17 @@
 				)
 			)
 		)
+		(property "Package" ""
+			(at 25.4 95.25 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
 		(pin "2"
 			(uuid "4ce8810e-c359-4da2-b100-40ea9e2b67ab")
 		)
@@ -10310,6 +10421,83 @@
 			(project "hardware_CTD"
 				(path "/e6e568a1-6ba5-40b8-8746-64908fd71af1"
 					(reference "SOURCE1")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Mechanical:MountingHole")
+		(at 278.13 15.24 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "0d1e8bb5-89ad-4a1d-a972-daafc9166afa")
+		(property "Reference" "H2"
+			(at 280.67 13.9699 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "MountingHole"
+			(at 280.67 16.5099 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "MountingHole:MountingHole_3.2mm_M3_ISO7380"
+			(at 278.13 15.24 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 278.13 15.24 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Mounting Hole without connection"
+			(at 278.13 15.24 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(instances
+			(project "hardware_CTD"
+				(path "/e6e568a1-6ba5-40b8-8746-64908fd71af1"
+					(reference "H2")
 					(unit 1)
 				)
 			)
@@ -10472,6 +10660,83 @@
 		)
 	)
 	(symbol
+		(lib_id "Mechanical:MountingHole")
+		(at 279.4 162.56 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "1b930082-0993-4e10-9619-5f768cf627a9")
+		(property "Reference" "H3"
+			(at 281.94 161.2899 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "MountingHole"
+			(at 281.94 163.8299 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "MountingHole:MountingHole_3.2mm_M3_ISO7380"
+			(at 279.4 162.56 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 279.4 162.56 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Mounting Hole without connection"
+			(at 279.4 162.56 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(instances
+			(project "hardware_CTD"
+				(path "/e6e568a1-6ba5-40b8-8746-64908fd71af1"
+					(reference "H3")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
 		(lib_id "Connector:Micro_SD_Card_Det_Hirose_DM3AT")
 		(at 140.97 176.53 0)
 		(unit 1)
@@ -10493,7 +10758,7 @@
 				)
 			)
 		)
-		(property "Value" "Micro_SD_Card_Det_Hirose_DM3AT"
+		(property "Value" "DM3AT-SF-PEJM5"
 			(at 141.605 157.48 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10514,7 +10779,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.hirose.com/product/en/download_file/key_name/DM3/category/Catalog/doc_file_id/49662/?file_category_id=4&item_id=195&is_series=1"
+		(property "Datasheet" "DM3AT-SF-PEJM5"
 			(at 140.97 173.99 0)
 			(hide yes)
 			(show_name no)
@@ -10526,6 +10791,17 @@
 			)
 		)
 		(property "Description" "Micro SD Card Socket with card detection pins"
+			(at 140.97 176.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 140.97 176.53 0)
 			(hide yes)
 			(show_name no)
@@ -10644,6 +10920,17 @@
 				)
 			)
 		)
+		(property "Package" ""
+			(at 158.75 125.73 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
 		(pin "1"
 			(uuid "ab443a07-a51e-48cb-a151-da6e8bf76b1c")
 		)
@@ -10665,7 +10952,7 @@
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
-		(in_bom yes)
+		(in_bom no)
 		(on_board yes)
 		(in_pos_files yes)
 		(dnp no)
@@ -10715,6 +11002,17 @@
 		)
 		(property "Description" "test point"
 			(at 107.95 168.91 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
+			(at 107.95 168.91 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10836,7 +11134,7 @@
 				)
 			)
 		)
-		(property "Value" ""
+		(property "Value" "12401610E4#2A"
 			(at 190.5 92.71 0)
 			(hide yes)
 			(show_name no)
@@ -10858,7 +11156,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.usb.org/sites/default/files/documents/usb_type-c.zip"
+		(property "Datasheet" "12401610E4#2A"
 			(at 194.31 123.19 0)
 			(hide yes)
 			(show_name no)
@@ -10870,6 +11168,17 @@
 			)
 		)
 		(property "Description" "USB Full-Featured Type-C Receptacle connector"
+			(at 190.5 123.19 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 190.5 123.19 0)
 			(hide yes)
 			(show_name no)
@@ -11008,7 +11317,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "10k_R_0805"
 			(at 74.93 161.29 0)
 			(hide yes)
 			(show_name no)
@@ -11020,6 +11329,17 @@
 			)
 		)
 		(property "Description" "Resistor"
+			(at 74.93 161.29 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 74.93 161.29 0)
 			(hide yes)
 			(show_name no)
@@ -11102,6 +11422,17 @@
 			)
 		)
 		(property "Description" "Generic connector, single row, 01x04, script generated"
+			(at 252.73 78.74 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 252.73 78.74 0)
 			(hide yes)
 			(show_name no)
@@ -11271,6 +11602,17 @@
 			)
 		)
 		(property "Description" ""
+			(at 205.74 25.4 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 205.74 25.4 0)
 			(hide yes)
 			(show_name no)
@@ -11568,7 +11910,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "10k_R_0805"
 			(at 129.54 115.57 0)
 			(hide yes)
 			(show_name no)
@@ -11580,6 +11922,17 @@
 			)
 		)
 		(property "Description" "Resistor"
+			(at 129.54 115.57 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 129.54 115.57 0)
 			(hide yes)
 			(show_name no)
@@ -11661,6 +12014,17 @@
 			)
 		)
 		(property "Description" "Generic connector, double row, 02x05, counter clockwise pin numbering scheme (similar to DIP package numbering), script generated (kicad-library-utils/schlib/autogen/connector/)"
+			(at 69.85 124.46 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 69.85 124.46 0)
 			(hide yes)
 			(show_name no)
@@ -11910,7 +12274,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "10k_R_0805"
 			(at 90.17 161.29 0)
 			(hide yes)
 			(show_name no)
@@ -11922,6 +12286,17 @@
 			)
 		)
 		(property "Description" "Resistor"
+			(at 90.17 161.29 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 90.17 161.29 0)
 			(hide yes)
 			(show_name no)
@@ -12014,6 +12389,17 @@
 				)
 			)
 		)
+		(property "Package" ""
+			(at 259.08 35.56 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
 		(pin "6"
 			(uuid "eb4f2e1b-5379-4b64-8789-7da4ea66e6a8")
 		)
@@ -12065,13 +12451,13 @@
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
-		(in_bom yes)
+		(in_bom no)
 		(on_board yes)
 		(in_pos_files yes)
 		(dnp no)
 		(uuid "4da73d26-316e-4eea-8c3b-d5ae8c7dd5e8")
 		(property "Reference" "TP_SCK1"
-			(at 96.266 176.53 90)
+			(at 94.996 176.53 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -12116,6 +12502,17 @@
 		)
 		(property "Description" "test point"
 			(at 107.95 176.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
+			(at 107.95 176.53 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12259,7 +12656,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "10k_R_0805"
 			(at 116.84 161.29 0)
 			(hide yes)
 			(show_name no)
@@ -12271,6 +12668,17 @@
 			)
 		)
 		(property "Description" "Resistor"
+			(at 116.84 161.29 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 116.84 161.29 0)
 			(hide yes)
 			(show_name no)
@@ -12498,7 +12906,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "10k_R_0805"
 			(at 104.14 115.57 0)
 			(hide yes)
 			(show_name no)
@@ -12510,6 +12918,17 @@
 			)
 		)
 		(property "Description" "Resistor"
+			(at 104.14 115.57 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 104.14 115.57 0)
 			(hide yes)
 			(show_name no)
@@ -12678,6 +13097,17 @@
 				)
 			)
 		)
+		(property "Package" ""
+			(at 152.4 125.73 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
 		(pin "1"
 			(uuid "35fbec8e-ed54-4880-8636-b70e0f4ce191")
 		)
@@ -12751,6 +13181,17 @@
 			)
 		)
 		(property "Description" "Generic connector, single row, 01x08, script generated"
+			(at 58.42 181.61 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 58.42 181.61 0)
 			(hide yes)
 			(show_name no)
@@ -12838,7 +13279,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "10k_R_0805"
 			(at 158.75 116.84 0)
 			(hide yes)
 			(show_name no)
@@ -12850,6 +13291,17 @@
 			)
 		)
 		(property "Description" "Resistor"
+			(at 158.75 116.84 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 158.75 116.84 0)
 			(hide yes)
 			(show_name no)
@@ -13099,6 +13551,17 @@
 				)
 			)
 		)
+		(property "Package" ""
+			(at 270.51 109.22 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
 		(pin "1"
 			(uuid "2d9c39b6-ddc0-4a72-a15d-d52cfeccba44")
 		)
@@ -13327,7 +13790,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "10k_R_0805"
 			(at 99.06 161.29 0)
 			(hide yes)
 			(show_name no)
@@ -13339,6 +13802,17 @@
 			)
 		)
 		(property "Description" "Resistor"
+			(at 99.06 161.29 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 99.06 161.29 0)
 			(hide yes)
 			(show_name no)
@@ -13385,7 +13859,7 @@
 				)
 			)
 		)
-		(property "Value" ""
+		(property "Value" "DMP3099L1"
 			(at 44.45 91.44 90)
 			(hide yes)
 			(show_name no)
@@ -13423,6 +13897,17 @@
 		)
 		(property "Description" "-3.8A Id, -30V Vds, P-Channel MOSFET, SOT-23"
 			(at 44.45 97.79 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
+			(at 44.45 97.79 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -13494,7 +13979,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "10k_R_0805"
 			(at 21.59 177.8 0)
 			(hide yes)
 			(show_name no)
@@ -13506,6 +13991,17 @@
 			)
 		)
 		(property "Description" "Resistor"
+			(at 21.59 177.8 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 21.59 177.8 0)
 			(hide yes)
 			(show_name no)
@@ -13588,6 +14084,17 @@
 		)
 		(property "Description" "Jumper, 2-pole, closed/bridged"
 			(at 143.51 124.46 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
+			(at 135.89 124.46 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -13756,6 +14263,17 @@
 				)
 			)
 		)
+		(property "Package" ""
+			(at 129.54 124.46 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
 		(pin "1"
 			(uuid "2653617a-b8f3-418a-ad1a-01391a8dc108")
 		)
@@ -13893,7 +14411,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "100nF_C_0805"
 			(at 54.61 99.06 0)
 			(hide yes)
 			(show_name no)
@@ -13905,6 +14423,17 @@
 			)
 		)
 		(property "Description" "Unpolarized capacitor"
+			(at 54.61 99.06 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 54.61 99.06 0)
 			(hide yes)
 			(show_name no)
@@ -14076,6 +14605,17 @@
 				)
 			)
 		)
+		(property "Package" ""
+			(at 251.46 111.76 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
 		(pin "1"
 			(uuid "33525af4-bd83-4c53-8ab7-8e932e92009f")
 		)
@@ -14157,6 +14697,17 @@
 			)
 		)
 		(property "Description" ""
+			(at 85.09 25.4 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 85.09 25.4 0)
 			(hide yes)
 			(show_name no)
@@ -14454,7 +15005,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "10k_R_0805"
 			(at 110.49 115.57 0)
 			(hide yes)
 			(show_name no)
@@ -14476,6 +15027,17 @@
 				)
 			)
 		)
+		(property "Package" ""
+			(at 110.49 115.57 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
 		(pin "1"
 			(uuid "d46cc5e6-f82b-4689-8c59-2357da130b56")
 		)
@@ -14486,6 +15048,83 @@
 			(project "hardware_CTD"
 				(path "/e6e568a1-6ba5-40b8-8746-64908fd71af1"
 					(reference "R2")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Mechanical:MountingHole")
+		(at 15.24 15.24 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "b9bf04c8-b445-4427-a9de-036634b3c9ea")
+		(property "Reference" "H1"
+			(at 17.78 13.9699 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "MountingHole"
+			(at 17.78 16.5099 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "MountingHole:MountingHole_3.2mm_M3_ISO7380"
+			(at 15.24 15.24 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 15.24 15.24 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Mounting Hole without connection"
+			(at 15.24 15.24 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(instances
+			(project "hardware_CTD"
+				(path "/e6e568a1-6ba5-40b8-8746-64908fd71af1"
+					(reference "H1")
 					(unit 1)
 				)
 			)
@@ -14535,7 +15174,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "100nF_C_0805"
 			(at 66.04 161.29 0)
 			(hide yes)
 			(show_name no)
@@ -14547,6 +15186,17 @@
 			)
 		)
 		(property "Description" "Unpolarized capacitor"
+			(at 66.04 161.29 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 66.04 161.29 0)
 			(hide yes)
 			(show_name no)
@@ -14694,7 +15344,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "10k_R_0805"
 			(at 82.55 161.29 0)
 			(hide yes)
 			(show_name no)
@@ -14706,6 +15356,17 @@
 			)
 		)
 		(property "Description" "Resistor"
+			(at 82.55 161.29 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 82.55 161.29 0)
 			(hide yes)
 			(show_name no)
@@ -14797,6 +15458,17 @@
 				)
 			)
 		)
+		(property "Package" ""
+			(at 104.14 124.46 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
 		(pin "1"
 			(uuid "d200f06b-f137-4b07-a24d-fd8639b9a682")
 		)
@@ -14856,7 +15528,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "10k_R_0805"
 			(at 38.1 102.87 0)
 			(hide yes)
 			(show_name no)
@@ -14869,6 +15541,17 @@
 		)
 		(property "Description" "Resistor"
 			(at 38.1 102.87 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
+			(at 38.1 102.87 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -15093,7 +15776,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "100nF_C_0805"
 			(at 201.93 67.31 0)
 			(hide yes)
 			(show_name no)
@@ -15105,6 +15788,17 @@
 			)
 		)
 		(property "Description" "Unpolarized capacitor"
+			(at 201.93 67.31 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 201.93 67.31 0)
 			(hide yes)
 			(show_name no)
@@ -15174,7 +15868,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "10k_R_0805"
 			(at 33.02 177.8 0)
 			(hide yes)
 			(show_name no)
@@ -15186,6 +15880,17 @@
 			)
 		)
 		(property "Description" "Resistor"
+			(at 33.02 177.8 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 33.02 177.8 0)
 			(hide yes)
 			(show_name no)
@@ -15217,7 +15922,7 @@
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
-		(in_bom yes)
+		(in_bom no)
 		(on_board yes)
 		(in_pos_files yes)
 		(dnp no)
@@ -15267,6 +15972,17 @@
 		)
 		(property "Description" "test point"
 			(at 90.17 175.26 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
+			(at 90.17 175.26 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -15355,6 +16071,17 @@
 				)
 			)
 		)
+		(property "Package" ""
+			(at 27.94 149.86 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
 		(pin "8"
 			(uuid "d143e89e-9623-4d53-9113-d6748d17ea88")
 		)
@@ -15400,7 +16127,7 @@
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
-		(in_bom yes)
+		(in_bom no)
 		(on_board yes)
 		(in_pos_files yes)
 		(dnp no)
@@ -15451,6 +16178,17 @@
 		)
 		(property "Description" "test point"
 			(at 74.93 175.26 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
+			(at 74.93 175.26 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -15538,6 +16276,17 @@
 				)
 			)
 		)
+		(property "Package" ""
+			(at 116.84 124.46 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
 		(pin "1"
 			(uuid "b89d750e-dc8f-42da-9908-2dbf9c7cf167")
 		)
@@ -15597,7 +16346,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "10k_R_0805"
 			(at 152.4 116.84 0)
 			(hide yes)
 			(show_name no)
@@ -15609,6 +16358,17 @@
 			)
 		)
 		(property "Description" "Resistor"
+			(at 152.4 116.84 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 152.4 116.84 0)
 			(hide yes)
 			(show_name no)
@@ -15690,6 +16450,17 @@
 			)
 		)
 		(property "Description" "Generic connector, single row, 01x10, script generated"
+			(at 270.51 80.01 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 270.51 80.01 0)
 			(hide yes)
 			(show_name no)
@@ -15861,7 +16632,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "10k_R_0805"
 			(at 135.89 115.57 0)
 			(hide yes)
 			(show_name no)
@@ -15873,6 +16644,17 @@
 			)
 		)
 		(property "Description" "Resistor"
+			(at 135.89 115.57 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 135.89 115.57 0)
 			(hide yes)
 			(show_name no)
@@ -15942,7 +16724,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "10k_R_0805"
 			(at 123.19 115.57 0)
 			(hide yes)
 			(show_name no)
@@ -15954,6 +16736,17 @@
 			)
 		)
 		(property "Description" "Resistor"
+			(at 123.19 115.57 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 123.19 115.57 0)
 			(hide yes)
 			(show_name no)
@@ -16045,6 +16838,17 @@
 				)
 			)
 		)
+		(property "Package" ""
+			(at 123.19 124.46 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
 		(pin "1"
 			(uuid "70a86b37-6435-40c2-b1aa-5062ad46d5f7")
 		)
@@ -16118,6 +16922,17 @@
 			)
 		)
 		(property "Description" "Generic connector, single row, 01x03, script generated"
+			(at 85.09 143.51 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 85.09 143.51 0)
 			(hide yes)
 			(show_name no)
@@ -16290,6 +17105,17 @@
 				)
 			)
 		)
+		(property "Package" ""
+			(at 280.67 36.83 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
 		(pin "6"
 			(uuid "0425d1d7-3c9c-4408-a3cd-16aece47411a")
 		)
@@ -16379,7 +17205,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "10k_R_0805"
 			(at 107.95 161.29 0)
 			(hide yes)
 			(show_name no)
@@ -16391,6 +17217,17 @@
 			)
 		)
 		(property "Description" "Resistor"
+			(at 107.95 161.29 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 107.95 161.29 0)
 			(hide yes)
 			(show_name no)
@@ -16460,7 +17297,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "10k_R_0805"
 			(at 116.84 115.57 0)
 			(hide yes)
 			(show_name no)
@@ -16472,6 +17309,17 @@
 			)
 		)
 		(property "Description" "Resistor"
+			(at 116.84 115.57 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 116.84 115.57 0)
 			(hide yes)
 			(show_name no)
@@ -16503,7 +17351,7 @@
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
-		(in_bom yes)
+		(in_bom no)
 		(on_board yes)
 		(in_pos_files yes)
 		(dnp no)
@@ -16554,6 +17402,17 @@
 		)
 		(property "Description" "test point"
 			(at 99.06 171.45 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
+			(at 99.06 171.45 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)

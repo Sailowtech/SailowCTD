@@ -1663,7 +1663,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "33pF_C_0805"
 			(at 87.63 116.84 0)
 			(hide yes)
 			(show_name no)
@@ -1675,6 +1675,17 @@
 			)
 		)
 		(property "Description" "Unpolarized capacitor"
+			(at 87.63 116.84 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 87.63 116.84 0)
 			(hide yes)
 			(show_name no)
@@ -1745,7 +1756,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "100nF_C_0805"
 			(at 95.25 60.96 0)
 			(hide yes)
 			(show_name no)
@@ -1757,6 +1768,17 @@
 			)
 		)
 		(property "Description" "Unpolarized capacitor"
+			(at 95.25 60.96 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 95.25 60.96 0)
 			(hide yes)
 			(show_name no)
@@ -1826,7 +1848,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "22pF_C_0805"
 			(at 77.47 116.84 0)
 			(hide yes)
 			(show_name no)
@@ -1838,6 +1860,17 @@
 			)
 		)
 		(property "Description" "Unpolarized capacitor"
+			(at 77.47 116.84 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 77.47 116.84 0)
 			(hide yes)
 			(show_name no)
@@ -1896,7 +1929,7 @@
 				(justify right)
 			)
 		)
-		(property "Footprint" "Crystal:Crystal_HC49-U_Vertical"
+		(property "Footprint" "Crystal:Crystal_HC49-4H_Vertical"
 			(at 87.63 104.14 0)
 			(hide yes)
 			(show_name no)
@@ -1907,7 +1940,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "HC49-U_Vertical"
 			(at 87.63 104.14 0)
 			(hide yes)
 			(show_name no)
@@ -1920,6 +1953,17 @@
 		)
 		(property "Description" "Two pin crystal"
 			(at 87.63 104.14 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
+			(at 87.63 104.14 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2001,6 +2045,17 @@
 			)
 		)
 		(property "Description" "Dual UART with I2C/SPI interface, 64 bytes of transmit and receive FIFOs, IrDA SIR built-in support, TSSOP-28"
+			(at 116.84 87.63 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 116.84 87.63 0)
 			(hide yes)
 			(show_name no)
@@ -2149,7 +2204,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "1k_R_0805"
 			(at 80.01 76.2 0)
 			(hide yes)
 			(show_name no)
@@ -2161,6 +2216,17 @@
 			)
 		)
 		(property "Description" "Resistor"
+			(at 80.01 76.2 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Package" ""
 			(at 80.01 76.2 0)
 			(hide yes)
 			(show_name no)
