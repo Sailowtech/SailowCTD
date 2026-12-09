@@ -1,4 +1,6 @@
 #include <zephyr/kernel.h>
+#include <zephyr/device.h>
+#include <zephyr/drivers/i2c.h>
 
 #include "report.h"
 #include "acquisition.h"
@@ -6,10 +8,41 @@
 #include "sensor_bus.h"
 #include "../storage/ctd_storage.h"
 
+/* Horloge DS3231 (module sur le connecteur RTC_DS3231, bus I2C des capteurs).
+ * Pas encore utilisée pour dater les mesures : on vérifie seulement qu'elle
+ * répond, et si elle a gardé l'heure (bit OSF du registre d'état : 1 si
+ * l'oscillateur s'est arrêté, par ex. coupure sans pile). */
+#define DS3231_ADDR        0x68
+#define DS3231_REG_STATUS  0x0F
+#define DS3231_OSF         BIT(7)
+
+static void rtc_status(report_out_t out)
+{
+    const struct device *i2c = DEVICE_DT_GET(DT_ALIAS(sensor_i2c));
+    uint8_t st;
+
+    out("RTC DS3231     : ");
+    if (!device_is_ready(i2c)) {
+        out("ERREUR bus I2C indisponible\n");
+        return;
+    }
+    if (i2c_reg_read_byte(i2c, DS3231_ADDR, DS3231_REG_STATUS, &st) != 0) {
+        out("ABSENT (pas de reponse a l'adresse 0x%02x)\n", DS3231_ADDR);
+        return;
+    }
+    if (st & DS3231_OSF) {
+        /* reste à 1 tant que le firmware ne règle pas l'heure, même avec pile */
+        out("OK, heure non reglee (jamais reglee, ou perdue faute de pile)\n");
+    } else {
+        out("OK, heure conservee\n");
+    }
+}
+
 void report_status(report_out_t out)
 {
     ctd_storage_print_status(out);
     sensor_bus_print_status(out, !acquisition_running());
+    rtc_status(out);
 }
 
 void report_sensors(report_out_t out)

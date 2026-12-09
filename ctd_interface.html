@@ -388,7 +388,7 @@ const ERRNO = {
   122: "commande trop longue", 140: "annulé",
 };
 
-const STATUS_KEYS = ["Carte SD", "Capteurs", "Bus I2C", "SC16IS752", "RS232", "UART_A", "UART_B", "GPIO_UART"];
+const STATUS_KEYS = ["Carte SD", "RTC DS3231", "Capteurs", "Bus I2C", "SC16IS752", "RS232", "UART_A", "UART_B", "GPIO_UART"];
 
 /* ================================================================== */
 /* État                                                                */
@@ -749,6 +749,10 @@ function setStatus(key, text) {
   } else if (/aucun capteur configure/.test(text)) {
     /* voie qui marche, mais rien n'est prévu dessus */
     text = text.replace(/\s*<-\s*aucun capteur configure/, " · aucun capteur configuré");
+  } else if (/^OK, heure non reglee/.test(text)) {
+    /* horloge présente, mais heure pas (encore) réglée */
+    cls = "st-warn"; icon = "!";
+    text = "présente · heure non réglée (jamais réglée, ou perdue faute de pile)";
   } else if (/^OK/.test(text)) {
     const missing = /\((absent|ERREUR[^)]*|inconnue)\)/.test(text);
     cls = missing ? "st-warn" : "st-ok"; icon = missing ? "!" : "✓";
