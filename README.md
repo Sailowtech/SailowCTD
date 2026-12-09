@@ -1,0 +1,150 @@
+# Sailowtech CTD — PCB design & firmware rewrite
+
+A modular, low-tech CTD probe built around a custom nRF52840 board. It replaces the
+previous Raspberry Pi + Python version with a microcontroller running Zephyr: it boots
+instantly, logs every measurement to a microSD card, and is driven from a web page over
+USB (or over Bluetooth).
+
+Project carried out with the SENSE lab (EPFL) and the Sailowtech association.
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `hardware/` | KiCad project of the PCB (schematic, layout, Gerbers, BOM, placement files) |
+| `firmware/` | Zephyr application for the board (nRF Connect SDK v3.4.0) |
+| `ctd_interface.html` | Web interface (Web Serial): calibration, acquisition, live data, SD readback |
+| `docs/` | Datasheets, block diagram and project documents |
+
+## Hardware
+
+| Part | Role |
+|---|---|
+| Insight SiP ISP1807 (nRF52840) | MCU with Bluetooth LE and on-module antenna |
+| 2 × TPS629210 | 5 V and 3.3 V buck converters from the 12 V battery |
+| MAX3232 | RS-232 port for professional sensors (e.g. JFE RINKO FT) |
+| SC16IS752 + 1.8432 MHz crystal | Two extra UARTs over I2C, with exact baud rates |
+| microSD socket (SPI) | Data storage |
+| DS3231 header | Real-time clock (not used by the firmware yet) |
+| USB-C, JST GH connectors, SWD header | Console / web interface, locking sensor connectors, programming |
+
+Sensor ports on the board:
+
+| Bus | Connector | Notes |
+|---|---|---|
+| `RS232` | `RS232_OUTPUT1` | nRF UART → MAX3232 |
+| `UART_A` | `CONN_UART1` (TXA/RXA) | SC16IS752 channel A, 3.3 V levels |
+| `UART_B` | `CONN_UART1` (TXB/RXB) | SC16IS752 channel B, 3.3 V levels |
+| `GPIO_UART` | `CONN_GPIO1` (GPIO_1 = TX, GPIO_2 = RX) | native UART, 3.3 V, defined in `boards/ctd.overlay` |
+| `I2C` | `CONN_SC16IS752` (SCL, SDA, 3.3 V, GND) | shared bus, 100 kHz |
+
+## Firmware
+
+### Architecture
+
+```
+sensors ──► bus (RS-232 / UART A-B / GPIO UART / I2C) ──► one acquisition thread per sensor
+                                                              │
+                                                              ▼
+                                                     measurement queue ──► storage thread ──► microSD
+                                                              │
+                                                              └──► console (USB) and Bluetooth (NUS)
+```
+
+- `src/main.c` — console and commands
+- `src/acquisition.c` — one thread per sensor, created automatically from the sensor table
+- `src/sensors/` — one file per sensor (`rinko_ft.c`, `ezo.c`, `ezo_uart.c`, `trilux.c`) and `sensor_profile.h`
+- `src/protocols/` — sensor buses, SC16IS752 driver, guided calibration, Bluetooth
+- `src/storage/` — binary log on the microSD card
+
+### Adding or changing a sensor
+
+Everything specific to a sensor lives in its *profile* (bus, baud rate or I2C address,
+request command, period, timeout, parser, measured quantities and units, calibration steps).
+
+1. Create `src/sensors/<sensor>.c` with its `struct sensor_profile` (copy an existing one).
+   New files in `src/sensors/` are picked up by CMake automatically.
+2. Add it at the **end** of the `sensors[]` table in `src/sensors/sensor_profile.h`.
+
+That is all: the number of sensors, the threads and the stacks follow from the table.
+Two sensors on the same serial port, or with the same I2C address, are detected at boot;
+the later one is ignored and reported by `status` and `sensors`.
+
+Currently configured:
+
+| # | Sensor | Bus | Quantities |
+|---|---|---|---|
+| 0 | JFE RINKO FT | RS-232, 38400 baud | temperature (°C), dissolved oxygen (µmol/L) |
+| 1 | Atlas Scientific EZO-EC | UART_A, 9600 baud | conductivity (µS/cm), TDS (ppm), salinity (PSU), specific gravity |
+
+### Building and flashing
+
+Requirements: nRF Connect SDK **v3.4.0** and its toolchain, and a J-Link (SWD) probe.
+
+**VS Code (nRF Connect extension):** add `firmware/` as an application and create a build
+configuration with board `ctd` and the CMake argument `-DBOARD_ROOT=<path to>/firmware`.
+
+**Command line** (from an nRF Connect toolchain shell):
+
+```sh
+west build -b ctd -d firmware/build_ctd -s firmware -- -DBOARD_ROOT=$(pwd)/firmware
+west flash -d firmware/build_ctd
+```
+
+After moving the `firmware/` folder, delete `build_ctd/` and build again (the CMake cache
+keeps absolute paths).
+
+### Console commands
+
+Over the USB-C port (USB CDC ACM, any baud rate):
+
+| Command | Action |
+|---|---|
+| `start [s]` | start an acquisition of `s` seconds (default 10, max 86400) |
+| `stop` | stop the running acquisition |
+| `read` | print the records stored on the SD card |
+| `reset` | erase the stored records |
+| `cal` | guided calibration |
+| `status` | SD card and sensor bus status |
+| `sensors` | connected sensors: quantities, units, sampling rate, bus |
+| `tx <n> <text>` | send raw text to sensor `n` |
+| `help` | list the commands |
+
+Over Bluetooth LE the probe advertises as **`CTD`** with the Nordic UART Service and accepts
+`start [s]`, `stop` and `read`.
+
+### Data format
+
+Measurements are appended to `CTD.BIN` on the microSD card (FAT). Each record is 16 bytes:
+
+| Field | Type | Content |
+|---|---|---|
+| `magic` | `uint16` | `0x4354` ("CT") |
+| `id` | `uint16` | `(quantity << 8) \| sensor index` |
+| `t_ms` | `uint32` | acquisition time, ms since boot |
+| `value` | `int32` | value in milli-units |
+| `crc` | `uint32` | CRC32 of the four fields above |
+
+The web interface can read the records back and export them as CSV.
+
+## Web interface
+
+Open `ctd_interface.html` in Chrome or Edge (Web Serial is required), plug the probe in
+with USB-C and click *Connecter (USB)*. Nothing to install. The page (in French) has two tabs:
+
+- **Tableau de bord** (dashboard)
+  - board status (SD card, sensor buses)
+  - acquisition: choose a duration, start / stop, follow the progress, see live values
+  - guided calibration: the probe leads each step, answers are given with buttons
+  - stored measurements: read back the SD card and download them as CSV
+- **Capteurs** (sensors) — one card per connected sensor: bus, baud rate, sampling rate,
+  request, measured quantities and last value
+
+## Status and known limitations
+
+- **Time:** records are timestamped in milliseconds since boot. They are not absolute dates,
+  and the counter restarts at every power-up. DS3231 support (with its coin cell) and a
+  "session start" record are planned.
+- **RS-232:** the MAX3232 stage needs a rework on the current PCB; the RINKO FT is not validated yet.
+- **Web interface:** metadata selection is not implemented yet.
+- **Phase 2:** connected mode with the Sailowtech weather station and validation against a reference CTD.
