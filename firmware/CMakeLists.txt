@@ -5,7 +5,8 @@ project(nordic_ctd)
 
 target_sources(app PRIVATE
     src/main.c
-    src/acquisition.c
+    src/protocols/acquisition.c
+    src/protocols/report.c
 
     src/protocols/ble.c
     src/protocols/calibration.c

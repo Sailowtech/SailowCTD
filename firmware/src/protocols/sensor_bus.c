@@ -59,6 +59,14 @@ static bool i2c_ok;
  * (même port série, ou même adresse I2C). Rempli par find_conflicts(). */
 static int8_t conflict_with[N_SENSORS];
 
+/* Résultat de la dernière requête de chaque capteur :
+ * PRESENCE_UNKNOWN = jamais interrogé, 0 = a répondu, < 0 = erreur.
+ * q_lock : une seule requête à la fois par capteur (acquisition, test de
+ * présence et calibration peuvent venir de threads différents). */
+#define PRESENCE_UNKNOWN 1
+static int last_rc[N_SENSORS];
+static struct k_mutex q_lock[N_SENSORS];
+
 static void find_conflicts(void)
 {
     for (int i = 0; i < N_SENSORS; i++) {
@@ -213,6 +221,10 @@ int sensor_bus_init(void)
     int ret = 0;
 
     find_conflicts();
+    for (int i = 0; i < N_SENSORS; i++) {
+        last_rc[i] = PRESENCE_UNKNOWN;
+        k_mutex_init(&q_lock[i]);
+    }
 
     i2c_ok = device_is_ready(i2c_dev);
     if (!i2c_ok) {
@@ -426,13 +438,41 @@ int sensor_bus_command(const struct sensor_profile *p, const char *cmd, char *re
                        size_t size, k_timeout_t timeout)
 {
     int rc = guard(p);
+    int idx = index_of(p);
 
     if (rc) {
         return rc;
     }
-    return (p->bus == SENSOR_BUS_I2C)
-               ? sensor_bus_i2c_query(p, cmd, resp, size, timeout)
-               : uart_query(p, cmd, resp, size, timeout);
+    if (idx >= 0) {
+        k_mutex_lock(&q_lock[idx], K_FOREVER);
+    }
+    rc = (p->bus == SENSOR_BUS_I2C)
+             ? sensor_bus_i2c_query(p, cmd, resp, size, timeout)
+             : uart_query(p, cmd, resp, size, timeout);
+    if (idx >= 0) {
+        last_rc[idx] = rc;
+        k_mutex_unlock(&q_lock[idx]);
+    }
+    return rc;
+}
+
+int sensor_bus_presence(int idx)
+{
+    if (idx < 0 || idx >= N_SENSORS) {
+        return -EINVAL;
+    }
+    return last_rc[idx];
+}
+
+int sensor_bus_probe(int idx)
+{
+    char resp[SENSOR_LINE_MAX];
+
+    if (idx < 0 || idx >= N_SENSORS) {
+        return -EINVAL;
+    }
+    return sensor_bus_query(sensors[idx], resp, sizeof(resp),
+                            K_MSEC(sensors[idx]->acq_timeout_ms));
 }
 
 int sensor_bus_query(const struct sensor_profile *p, char *resp, size_t size,
@@ -474,49 +514,108 @@ int sensor_bus_uart_get_byte(const struct sensor_profile *p, uint8_t *b,
 /* État (commande "status" de main.c)                                  */
 /* ------------------------------------------------------------------ */
 
-static void print_users(int bus)
+/* Présence d'un capteur en un mot, d'après sa dernière requête */
+const char *sensor_bus_presence_str(int idx, char *buf, size_t size)
 {
-    bool first = true;
+    int rc = sensor_bus_presence(idx);
 
-    for (int i = 0; i < N_SENSORS; i++) {
-        if (sensors[i]->bus == bus) {
-            printk("%s%d=%s%s", first ? "  <- " : ", ", i, sensors[i]->name,
-                   (conflict_with[i] >= 0) ? " (ignore : voie deja prise)" : "");
-            first = false;
-        }
+    if (rc == 0) {
+        return "OK";
     }
-    printk("\n");
+    if (rc > 0) {
+        return "inconnue";
+    }
+    if (rc == -ETIMEDOUT || (sensors[idx]->bus == SENSOR_BUS_I2C && rc == -EIO)) {
+        return "absent";
+    }
+    snprintk(buf, size, "ERREUR %d", rc);
+    return buf;
 }
 
-void sensor_bus_print_status(void)
+static void print_users(report_out_t out, int bus)
 {
-    printk("Bus I2C        : %s", i2c_ok ? "OK" : "ABSENT");
-    print_users(SENSOR_BUS_I2C);
+    bool first = true;
+    char buf[16];
 
-    printk("SC16IS752      : ");
+    for (int i = 0; i < N_SENSORS; i++) {
+        if (sensors[i]->bus != bus) {
+            continue;
+        }
+        out("%s%d=%s ", first ? "  <- " : ", ", i, sensors[i]->name);
+        if (conflict_with[i] >= 0) {
+            out("(ignore : voie deja prise)");
+        } else {
+            out("(%s)", sensor_bus_presence_str(i, buf, sizeof(buf)));
+        }
+        first = false;
+    }
+    if (first) {
+        out("  <- aucun capteur configure");
+    }
+    out("\n");
+}
+
+void sensor_bus_print_status(report_out_t out, bool probe)
+{
+    char buf[16];
+    int ok = 0, used = 0;
+
+    /* Hors acquisition : on interroge chaque capteur pour savoir s'il est branché */
+    if (probe) {
+        for (int i = 0; i < N_SENSORS; i++) {
+            if (conflict_with[i] < 0) {
+                sensor_bus_probe(i);
+            }
+        }
+    }
+
+    out("Bus I2C        : %s", i2c_ok ? "OK" : "ABSENT");
+    print_users(out, SENSOR_BUS_I2C);
+
+    out("SC16IS752      : ");
     if (bridge_err > 0) {
-        printk("non utilise\n");
+        out("non utilise\n");
     } else if (bridge_err == 0) {
-        printk("OK\n");
+        out("OK\n");
     } else {
-        printk("ERREUR %d (absent ? jumpers I2C ?)\n", bridge_err);
+        out("ERREUR %d (absent ? jumpers I2C ?)\n", bridge_err);
     }
 
     for (int i = 0; i < SENSOR_N_UART_PORTS; i++) {
         struct uart_port *pt = &ports[i];
 
-        printk("%-15s: ", port_name[i]);
+        out("%-15s: ", port_name[i]);
         if (!pt->baud) {
-            printk("non utilise\n");
+            out("non utilise\n");
             continue;
         }
         if (pt->ready) {
-            printk("OK, %u bauds", pt->baud);
+            out("OK, %u bauds", pt->baud);
         } else {
-            printk("ERREUR %d", pt->err);
+            out("ERREUR %d", pt->err);
         }
-        print_users(i);
+        print_users(out, i);
     }
+
+    /* Résumé : combien de capteurs répondent vraiment */
+    for (int i = 0; i < N_SENSORS; i++) {
+        if (conflict_with[i] >= 0) {
+            continue;
+        }
+        used++;
+        if (sensor_bus_presence(i) == 0) {
+            ok++;
+        }
+    }
+    out("Capteurs       : %d/%d branche(s)", ok, used);
+    for (int i = 0, first = 1; i < N_SENSORS; i++) {
+        if (conflict_with[i] < 0) {
+            out("%s%s %s", first ? "  <- " : ", ", sensors[i]->name,
+                   sensor_bus_presence_str(i, buf, sizeof(buf)));
+            first = 0;
+        }
+    }
+    out("\n");
 }
 
 const char *sensor_bus_name(enum sensor_bus bus)

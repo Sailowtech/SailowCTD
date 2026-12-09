@@ -13,7 +13,8 @@ void acquisition_start(void);
 /*
  * Lance une acquisition de duration_s secondes sur tous les capteurs
  * (0 = ACQ_DEFAULT_S). 0 si OK, -EBUSY si une acquisition est déjà en
- * cours, -EINVAL si la durée dépasse ACQ_MAX_S.
+ * cours, -EAGAIN si les capteurs sont réservés (calibration, tx),
+ * -EINVAL si la durée dépasse ACQ_MAX_S.
  */
 int acquisition_trigger(uint32_t duration_s);
 
@@ -24,7 +25,14 @@ int acquisition_command(const char *arg);
 /* Arrête l'acquisition en cours (sans effet s'il n'y en a pas). */
 void acquisition_stop(void);
 
-/* true tant qu'au moins un capteur est en acquisition. */
+/* true tant qu'au moins un capteur est en acquisition (ou que les capteurs
+ * sont réservés par acquisition_reserve()). */
 bool acquisition_running(void);
+
+/* Réserve les capteurs pour un accès direct (calibration, commande tx) :
+ * false si une acquisition est en cours. Tant que la réservation dure,
+ * "start" répond -EAGAIN. Libérer avec acquisition_release(). */
+bool acquisition_reserve(void);
+void acquisition_release(void);
 
 #endif

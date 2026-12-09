@@ -145,23 +145,23 @@ uint32_t ctd_storage_count(void)
 	return next_rec;
 }
 
-void ctd_storage_dump(void)
+void ctd_storage_dump(report_out_t out)
 {
 	struct ctd_rec r;
 	uint32_t count = next_rec;
 
-	printk("--- dump: %u enregistrement(s) ---\n", count);
+	out("--- dump: %u enregistrement(s) ---\n", count);
 	for (uint32_t i = 0; i < count; i++) {
 		int rc = ctd_storage_read(i, &r);
 
 		if (rc == 0) {
-			printk("%u: s=%u f=%u t=%u ms value=%d\n", i, CTD_ID_SENSOR(r.id),
-			       CTD_ID_FIELD(r.id), r.t_ms, r.value);
+			out("%u: s=%u f=%u t=%u ms value=%d\n", i, CTD_ID_SENSOR(r.id),
+			    CTD_ID_FIELD(r.id), r.t_ms, r.value);
 		} else {
-			printk("%u: erreur %d\n", i, rc);
+			out("%u: erreur %d\n", i, rc);
 		}
 	}
-	printk("--- fin ---\n");
+	out("--- fin ---\n");
 }
 
 int ctd_storage_erase(void)
@@ -190,14 +190,14 @@ int ctd_storage_init(bool erase_all)
 	return init_err;
 }
 
-void ctd_storage_print_status(void)
+void ctd_storage_print_status(report_out_t out)
 {
-	printk("Carte SD       : ");
+	out("Carte SD       : ");
 	if (ready) {
-		printk("OK, %u enregistrement(s) dans %s\n", next_rec, CTD_STORAGE_FILE);
+		out("OK, %u enregistrement(s) dans %s\n", next_rec, CTD_STORAGE_FILE);
 	} else if (init_err == -EAGAIN) {
-		printk("pas encore initialisee\n");
+		out("pas encore initialisee\n");
 	} else {
-		printk("ERREUR %d (carte absente, non FAT, ou probleme SPI)\n", init_err);
+		out("ERREUR %d (carte absente, non FAT, ou probleme SPI)\n", init_err);
 	}
 }

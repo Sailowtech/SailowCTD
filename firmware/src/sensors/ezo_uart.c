@@ -134,7 +134,7 @@ const struct sensor_profile ezo_ec_uart_profile = {
     .description = "Conductivité, salinité, TDS et densité (Atlas Scientific EZO-EC, sonde K10)",
     .fields = fields,
     .n_fields = OUT_COUNT,
-    .bus = SENSOR_BUS_UART_A,     /* GPIO_1 = TX, GPIO_2 = RX ; ou SENSOR_BUS_UART_A (CONN_UART1) */
+    .bus = SENSOR_BUS_GPIO_UART,     /* GPIO_1 = TX, GPIO_2 = RX ; ou SENSOR_BUS_UART_A (CONN_UART1) */
     .baud = 9600,                    /* vitesse par défaut de l'EZO */
     .eol = "\r",
     .acq_cmd = "R",

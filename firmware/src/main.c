@@ -8,9 +8,10 @@
 #include "protocols/sensor_bus.h"
 
 #include "storage/ctd_storage.h"
-#include "acquisition.h"
+#include "protocols/acquisition.h"
 #include "protocols/calibration.h"
 #include "protocols/ble.h"
+#include "protocols/report.h"
 
 #include <string.h>
 #include <stdlib.h>
@@ -92,56 +93,6 @@ static void print_help(void)
 }
 
 /*
- * "sensors" : description de chaque capteur de sensors[].
- * Format "clé: valeur" (une info par ligne), lu aussi par ctd_interface.html.
- */
-static void print_sensors(void)
-{
-    printk("--- capteurs: %d ---\n", N_SENSORS);
-    for (int i = 0; i < N_SENSORS; i++) {
-        const struct sensor_profile *p = sensors[i];
-        int st = sensor_bus_check(i);   /* voie déjà prise par un autre capteur ? */
-
-        if (st == 0) {
-            st = sensor_bus_state(p->bus);
-        }
-        uint32_t mhz = p->acq_period_ms ? 1000000u / p->acq_period_ms : 0;   /* milli-Hz */
-
-        printk("capteur %d: %s\n", i, p->name);
-        if (p->description) {
-            printk("  description: %s\n", p->description);
-        }
-        printk("  voie: %s\n", sensor_bus_name(p->bus));
-        if (p->bus == SENSOR_BUS_I2C) {
-            printk("  adresse: 0x%02x\n", p->i2c_addr);
-            printk("  delai_lecture_ms: %u\n", p->i2c_wait_ms);
-        } else {
-            printk("  vitesse: %u bauds\n", p->baud);
-        }
-        if (st == 0) {
-            printk("  etat: OK\n");
-        } else {
-            printk("  etat: ERREUR %d\n", st);
-        }
-        printk("  periode_ms: %u\n", p->acq_period_ms);
-        printk("  frequence: %u.%03u Hz\n", mhz / 1000, mhz % 1000);
-        printk("  timeout_ms: %u\n", p->acq_timeout_ms);
-        printk("  requete: %s\n", (p->acq_cmd && p->acq_cmd[0]) ? p->acq_cmd : "(ecoute seule)");
-        for (int f = 0; f < p->n_fields; f++) {
-            printk("  grandeur %d: %s|%s\n", f, p->fields[f].name, p->fields[f].unit);
-        }
-        printk("  calibration: %u etape(s)\n", p->cal_steps ? p->n_cal_steps : 0);
-    }
-    printk("--- fin capteurs ---\n");
-}
-
-static void print_status(void)
-{
-    ctd_storage_print_status();
-    sensor_bus_print_status();
-}
-
-/*
  * Console USB (CDC ACM) : les messages du démarrage partent avant que le
  * terminal soit ouvert et sont perdus. On surveille DTR (activé par le
  * terminal à l'ouverture du port) pour réafficher l'accueil à chaque
@@ -166,7 +117,7 @@ static void dtr_thread(void *a, void *b, void *c)
         if (dtr && !prev) {
             k_msleep(300);              /* laisse le terminal finir d'ouvrir le port */
             printk("\n=== Sonde CTD ===\n");
-            print_status();
+            report_status(printk);
             print_help();
             printk("> ");
         }
@@ -176,7 +127,8 @@ static void dtr_thread(void *a, void *b, void *c)
 #endif
 }
 
-K_THREAD_DEFINE(dtr_tid, 1024, dtr_thread, NULL, NULL, NULL, 7, 0, SYS_FOREVER_MS);
+/* 2048 : report_status() interroge les capteurs (tampons de trame sur la pile) */
+K_THREAD_DEFINE(dtr_tid, 2048, dtr_thread, NULL, NULL, NULL, 7, 0, SYS_FOREVER_MS);
 
 int main(void)
 {
@@ -196,11 +148,11 @@ int main(void)
             continue;
         }
         if (strcmp(cmd, "read") == 0) {
-            ctd_storage_dump();
+            ctd_storage_dump(printk);
         } else if (strcmp(cmd, "status") == 0) {
-            print_status();
+            report_status(printk);
         } else if (strcmp(cmd, "sensors") == 0) {
-            print_sensors();
+            report_sensors(printk);
         } else if (strcmp(cmd, "help") == 0) {
             print_help();
         } else if (strcmp(cmd, "start") == 0 || strncmp(cmd, "start ", 6) == 0) {
@@ -213,7 +165,12 @@ int main(void)
                 printk("Aucune acquisition en cours\n");
             }
         } else if (strcmp(cmd, "cal") == 0) {
-            calibration_run();
+            if (!acquisition_reserve()) {
+                printk("! acquisition en cours : arrete-la d'abord (stop)\n");
+            } else {
+                calibration_run();
+                acquisition_release();
+            }
         } else if (strcmp(cmd, "reset") == 0) {
             printk("Effacement...\n");
             int rc = ctd_storage_erase();
@@ -225,8 +182,11 @@ int main(void)
 
             if (e == cmd + 3 || *e != ' ' || i < 0 || i >= N_SENSORS) {
                 printk("usage: tx <0|1> <texte>\n");
+            } else if (!acquisition_reserve()) {
+                printk("! acquisition en cours : arrete-la d'abord (stop)\n");
             } else {
                 send_raw(sensors[i], e + 1);
+                acquisition_release();
             }
         } else {
             printk("Commande inconnue (help = liste des commandes)\n");

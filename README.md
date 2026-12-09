@@ -52,7 +52,8 @@ sensors ──► bus (RS-232 / UART A-B / GPIO UART / I2C) ──► one acquis
 ```
 
 - `src/main.c` — console and commands
-- `src/acquisition.c` — one thread per sensor, created automatically from the sensor table
+- `src/protocols/acquisition.c` — one thread per sensor, created automatically from the sensor table
+- `src/protocols/report.c` — `status` and `sensors` texts, shared by the USB console and Bluetooth
 - `src/sensors/` — one file per sensor (`rinko_ft.c`, `ezo.c`, `ezo_uart.c`, `trilux.c`) and `sensor_profile.h`
 - `src/protocols/` — sensor buses, SC16IS752 driver, guided calibration, Bluetooth
 - `src/storage/` — binary log on the microSD card
@@ -111,7 +112,10 @@ Over the USB-C port (USB CDC ACM, any baud rate):
 | `help` | list the commands |
 
 Over Bluetooth LE the probe advertises as **`CTD`** with the Nordic UART Service and accepts
-`start [s]`, `stop` and `read`.
+`start [s]`, `stop`, `read`, `reset`, `status`, `sensors` and `help`. Answers use the same
+text as the USB console, and during an acquisition the live values and start/end messages are
+also sent over Bluetooth. One command per write; commands are queued and run in order.
+Calibration and `tx` are USB only.
 
 ### Data format
 
@@ -129,8 +133,10 @@ The web interface can read the records back and export them as CSV.
 
 ## Web interface
 
-Open `ctd_interface.html` in Chrome or Edge (Web Serial is required), plug the probe in
-with USB-C and click *Connecter (USB)*. Nothing to install. The page (in French) has two tabs:
+Open `ctd_interface.html` in Chrome or Edge and either plug the probe in with USB-C and click
+*Connecter (USB)* (Web Serial), or click *Bluetooth* and pick `CTD` (Web Bluetooth; also works
+in Chrome on Android, not on iOS). Nothing to install. Over Bluetooth, guided calibration and
+raw commands are disabled. The page (in French) has two tabs:
 
 - **Tableau de bord** (dashboard)
   - board status (SD card, sensor buses)
@@ -146,5 +152,7 @@ with USB-C and click *Connecter (USB)*. Nothing to install. The page (in French)
   and the counter restarts at every power-up. DS3231 support (with its coin cell) and a
   "session start" record are planned.
 - **RS-232:** the MAX3232 stage needs a rework on the current PCB; the RINKO FT is not validated yet.
-- **Web interface:** metadata selection is not implemented yet.
+- **Metadata:** there is no form yet to enter cast metadata (site, GPS position, operator,
+  notes) before an acquisition, and none is written to the SD card. Planned together with the
+  DS3231 support, in the "session start" record.
 - **Phase 2:** connected mode with the Sailowtech weather station and validation against a reference CTD.

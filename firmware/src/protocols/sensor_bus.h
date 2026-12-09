@@ -12,6 +12,7 @@
 #include <zephyr/kernel.h>
 #include <stddef.h>
 #include "../sensors/sensor_profile.h"
+#include "report.h"
 
 /* Initialise les ports utilisés par sensors[] (RS232 par IRQ, UART_A/B par
  * scrutation du SC16IS752) et vérifie l'I2C. 0 si OK, erreur < 0 sinon
@@ -45,13 +46,29 @@ int sensor_bus_uart_send_raw(const struct sensor_profile *p, const char *txt,
 int sensor_bus_uart_get_byte(const struct sensor_profile *p, uint8_t *b,
                              k_timeout_t timeout);
 
-/* Affiche l'état du bus I2C, du SC16IS752 et de chaque voie série (commande "status"). */
-void sensor_bus_print_status(void);
+/* Affiche l'état du bus I2C, du SC16IS752, de chaque voie série et des
+ * capteurs branchés dessus (commande "status"). probe = true : interroge
+ * d'abord chaque capteur (à éviter pendant une acquisition). */
+void sensor_bus_print_status(report_out_t out, bool probe);
+
+/* Présence de sensors[idx] en un mot : "OK", "absent", "inconnue" ou
+ * "ERREUR n" (écrit dans buf). D'après sa dernière requête. */
+const char *sensor_bus_presence_str(int idx, char *buf, size_t size);
 
 /* 0 si le capteur sensors[idx] peut être utilisé, -EADDRINUSE si sa voie
  * (port série ou adresse I2C) est déjà prise par un capteur placé avant lui
  * dans sensors[]. Valable après sensor_bus_init(). */
 int sensor_bus_check(int idx);
+
+/* Résultat de la dernière requête du capteur sensors[idx] (acquisition,
+ * calibration ou sensor_bus_probe) : 0 = il a répondu, 1 = jamais interrogé,
+ * < 0 = erreur (-ETIMEDOUT : pas de réponse sur un port série ; -EIO : pas
+ * d'acquittement sur l'I2C, en général capteur absent). */
+int sensor_bus_presence(int idx);
+
+/* Envoie une requête de mesure à sensors[idx] pour voir s'il est branché.
+ * Met à jour sensor_bus_presence(). Bloque jusqu'à acq_timeout_ms. */
+int sensor_bus_probe(int idx);
 
 /* Nom de la voie ("RS232", "UART_A", "I2C"...). */
 const char *sensor_bus_name(enum sensor_bus bus);

@@ -9,6 +9,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "../protocols/report.h"
+
 /* Point de montage (disk-name "SD" du devicetree) et fichier de mesures */
 #define CTD_STORAGE_MOUNT    "/SD:"
 #define CTD_STORAGE_FILE     CTD_STORAGE_MOUNT "/CTD.BIN"
@@ -42,12 +44,12 @@ int ctd_storage_read(uint32_t idx, struct ctd_rec *out);
 uint32_t ctd_storage_count(void);
 
 /** Affiche tous les enregistrements sur la console (printk). */
-void ctd_storage_dump(void);
+void ctd_storage_dump(report_out_t out);
 
 /** Vide le fichier de mesures. 0 si OK. */
 int ctd_storage_erase(void);
 
 /** Affiche l'etat de la carte SD (commande "status"). */
-void ctd_storage_print_status(void);
+void ctd_storage_print_status(report_out_t out);
 
 #endif /* CTD_STORAGE_H_ */

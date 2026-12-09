@@ -5,9 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sonde CTD</title>
 <!--
-  Interface de la sonde CTD par USB (Web Serial).
-  Ouvrir ce fichier dans Chrome ou Edge (Firefox et Safari n'ont pas Web Serial).
-  Rien à installer : la page parle directement au port COM de la carte.
+  Interface de la sonde CTD par USB (Web Serial) ou Bluetooth (Web Bluetooth,
+  Nordic UART Service). Ouvrir ce fichier dans Chrome ou Edge (Firefox et
+  Safari n'ont ni l'un ni l'autre ; sur Android, Chrome n'a que le Bluetooth).
+  Rien à installer : la page parle directement à la carte.
+  En Bluetooth, la calibration et la commande brute ne sont pas disponibles.
 -->
 <style>
   :root {
@@ -88,6 +90,9 @@
   .badge { margin-left: auto; font-size: 12.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
   .badge.ok { color: var(--good-text); background: rgba(10, 172, 35, .12); }
   .badge.err { color: var(--critical); background: rgba(220, 60, 61, .12); }
+  .badge.warn { color: var(--text-secondary); background: rgba(251, 179, 21, .18); }
+  .sc-missing { border-style: dashed; }
+  .sc-warn { margin: 0 0 12px; font-size: 13.5px; color: var(--critical); }
   .sc-desc { color: var(--text-secondary); margin: 4px 0 12px; }
   .kv { display: grid; grid-template-columns: 150px 1fr; gap: 4px 12px; margin: 0 0 12px; }
   .kv dt { color: var(--text-secondary); }
@@ -158,6 +163,7 @@
   .st-err .ic { color: var(--critical); }
   .st-err .v { color: var(--critical); }
   .st-idle .ic { color: var(--idle); }
+  .st-warn .ic { color: var(--warning); }
   .status-empty { color: var(--text-secondary); }
 
   .btns { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -252,11 +258,10 @@
   </nav>
   <div class="spacer"></div>
   <button id="btnConnect" class="primary">Connecter (USB)</button>
+  <button id="btnBle" class="primary">Bluetooth</button>
 </header>
 
-<div id="noSerial" class="banner">
-  Ce navigateur ne gère pas Web Serial. Ouvre cette page dans <b>Chrome</b> ou <b>Edge</b> (sur ordinateur).
-</div>
+<div id="noSerial" class="banner"></div>
 
 <main id="viewDash">
   <div class="col">
@@ -300,6 +305,7 @@
         <button id="btnTx" disabled>Envoyer</button>
       </form>
       <p class="hint">Envoie le texte tel quel au capteur (équivaut à <code>tx n texte</code>). La réponse s'affiche dans la console.</p>
+      <p class="hint usb-only" hidden>Disponible seulement en USB.</p>
     </section>
 
     <section class="card">
@@ -310,6 +316,7 @@
         <div class="btns" id="promptBtns"></div>
       </div>
       <p class="hint">Les consignes et les réponses du capteur s'affichent dans la console.</p>
+      <p class="hint usb-only" hidden>Disponible seulement en USB : la calibration demande des allers-retours avec le capteur.</p>
     </section>
   </div>
 
@@ -381,7 +388,7 @@ const ERRNO = {
   122: "commande trop longue", 140: "annulé",
 };
 
-const STATUS_KEYS = ["Carte SD", "Bus I2C", "SC16IS752", "RS232", "UART_A", "UART_B", "GPIO_UART"];
+const STATUS_KEYS = ["Carte SD", "Capteurs", "Bus I2C", "SC16IS752", "RS232", "UART_A", "UART_B", "GPIO_UART"];
 
 /* ================================================================== */
 /* État                                                                */
@@ -403,13 +410,26 @@ const $ = (id) => document.getElementById(id);
 /* Liaison série                                                       */
 /* ================================================================== */
 
-if (!("serial" in navigator)) {
-  $("noSerial").classList.add("show");
-  $("btnConnect").disabled = true;
+const HAS_SERIAL = "serial" in navigator;
+const HAS_BLE = "bluetooth" in navigator;
+
+if (!HAS_SERIAL || !HAS_BLE) {
+  $("noSerial").innerHTML = !HAS_SERIAL && !HAS_BLE
+    ? "Ce navigateur ne gère ni Web Serial (USB) ni Web Bluetooth. Ouvre cette page dans <b>Chrome</b> ou <b>Edge</b>."
+    : !HAS_SERIAL
+      ? "Pas d'USB dans ce navigateur (Web Serial) : connecte-toi en <b>Bluetooth</b>."
+      : "";
+  $("noSerial").classList.toggle("show", !HAS_SERIAL);
+  if (!HAS_SERIAL) $("btnConnect").hidden = true;
+  if (!HAS_BLE) $("btnBle").hidden = true;
 }
+
+/* liaison ouverte (USB ou Bluetooth) */
+function linked() { return !!writer || !!ble; }
 
 $("btnConnect").onclick = async () => {
   if (port) { await disconnect(true); return; }
+  if (ble) return;
   try {
     const p = await navigator.serial.requestPort({ filters: [{ usbVendorId: USB_VID }] });
     await openPort(p);
@@ -419,6 +439,7 @@ $("btnConnect").onclick = async () => {
 };
 
 async function openPort(p) {
+  connecting = "usb";
   setConn("wait", "Connexion…");
   try {
     await p.open({ baudRate: BAUD });
@@ -477,27 +498,113 @@ async function disconnect(byUser) {
 }
 
 /* La carte revient après un redémarrage : on rouvre tout seul */
-if ("serial" in navigator) {
+if (HAS_SERIAL) {
   navigator.serial.addEventListener("connect", async (e) => {
-    if (!port && !userClosed) {
+    if (!port && !ble && !userClosed) {
       await new Promise((r) => setTimeout(r, 500));
-      if (!port) openPort(e.target);
+      if (!port && !ble) openPort(e.target);
     }
   });
 }
 
+/* ------------------------------------------------------------------ */
+/* Bluetooth : Nordic UART Service. La sonde reçoit une commande par    */
+/* écriture sur RX et répond ligne par ligne en notifications sur TX.   */
+/* ------------------------------------------------------------------ */
+
+const NUS_SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+const NUS_RX      = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";   /* page -> sonde */
+const NUS_TX      = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";   /* sonde -> page */
+
+let ble = null;                /* { device, rx, queue } */
+let connecting = "";           /* "usb" ou "ble" pendant une connexion */
+let bleUserClosed = false;
+
+$("btnBle").onclick = async () => {
+  if (ble) { bleUserClosed = true; ble.device.gatt.disconnect(); return; }
+  if (port) return;
+  let device;
+  try {
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{ services: [NUS_SERVICE] }, { name: "CTD" }],
+      optionalServices: [NUS_SERVICE],
+    });
+  } catch (e) {
+    if (e.name !== "NotFoundError") sys("Bluetooth impossible : " + e.message);
+    return;                    /* NotFoundError : fenêtre fermée sans choisir */
+  }
+  await bleOpen(device);
+};
+
+async function bleOpen(device) {
+  connecting = "ble";
+  setConn("wait", "Connexion Bluetooth…");
+  try {
+    device.addEventListener("gattserverdisconnected", onBleLost);
+    const server = await device.gatt.connect();
+    const svc = await server.getPrimaryService(NUS_SERVICE);
+    const rx = await svc.getCharacteristic(NUS_RX);
+    const tx = await svc.getCharacteristic(NUS_TX);
+    const decoder = new TextDecoder();
+    tx.addEventListener("characteristicvaluechanged",
+      (e) => onData(decoder.decode(e.target.value, { stream: true })));
+    await tx.startNotifications();
+    ble = { device, rx, queue: Promise.resolve() };
+  } catch (e) {
+    device.removeEventListener("gattserverdisconnected", onBleLost);
+    try { device.gatt.disconnect(); } catch (_) {}
+    setConn("off", "Non connectée");
+    sys("Connexion Bluetooth impossible (" + e.message + "). La sonde est-elle allumée et pas déjà connectée à un téléphone ?");
+    return;
+  }
+  bleUserClosed = false; rxBuf = "";
+  setConn("on", "Connectée (Bluetooth)");
+  setEnabled(true);
+  sys("Connectée en Bluetooth. Calibration et commande brute : seulement en USB.");
+  /* la sonde les traite dans l'ordre */
+  send("status");
+  send("sensors");
+}
+
+function onBleLost() {
+  if (!ble) return;
+  ble.device.removeEventListener("gattserverdisconnected", onBleLost);
+  ble = null;
+  setConn("off", "Non connectée");
+  setEnabled(false);
+  hidePrompt();
+  sys(bleUserClosed ? "Déconnectée." : "Liaison Bluetooth perdue (sonde éteinte ou trop loin). Clique sur « Bluetooth » pour te reconnecter.");
+}
+
 async function send(line) {
-  if (!writer) return;
+  if (!linked()) return;
   hidePrompt();
   logLine("» " + line, "tx");
-  await writer.write(new TextEncoder().encode(line + "\r"));
+  if (writer) {
+    await writer.write(new TextEncoder().encode(line + "\r"));
+    return;
+  }
+  if (line.trim() === "") return;           /* Entrée vide : sert seulement à la calibration (USB) */
+  /* une commande = une écriture (la sonde ne recolle pas les morceaux) ;
+   * les écritures Web Bluetooth doivent se suivre, d'où la file */
+  const bytes = new TextEncoder().encode(line + "\n");
+  const b = ble;
+  b.queue = b.queue.then(() => b.rx.writeValue(bytes))
+    .catch((e) => sys("Envoi Bluetooth impossible : " + e.message));
+  await b.queue;
 }
 
 function setConn(state, text) {
+  const viaBle = !!ble || (state === "wait" && connecting === "ble");
   $("connDot").className = "dot" + (state === "on" ? " on" : state === "wait" ? " wait" : "");
   $("connText").textContent = text;
   $("btnConnect").textContent = state === "on" ? "Déconnecter" : "Connecter (USB)";
+  $("btnBle").textContent = state === "on" ? "Déconnecter" : "Bluetooth";
   $("btnConnect").classList.toggle("primary", state !== "on");
+  $("btnBle").classList.toggle("primary", state !== "on");
+  /* une seule liaison à la fois : on cache le bouton de l'autre */
+  $("btnConnect").hidden = !HAS_SERIAL || (state !== "off" && viaBle);
+  $("btnBle").hidden = !HAS_BLE || (state !== "off" && !viaBle);
 }
 
 function setEnabled(on) {
@@ -505,6 +612,12 @@ function setEnabled(on) {
                     "btnSend", "txSensor", "txText", "btnTx"]) {
     $(id).disabled = !on;
   }
+  /* calibration et commande brute : USB seulement */
+  const usbOnly = on && !!ble;
+  for (const id of ["btnCal", "txSensor", "txText", "btnTx"]) {
+    if (usbOnly) $(id).disabled = true;
+  }
+  for (const el of document.querySelectorAll(".usb-only")) el.hidden = !usbOnly;
   refreshButtons();
 }
 
@@ -619,9 +732,30 @@ const statusRows = new Map();
 
 function setStatus(key, text) {
   let cls = "st-idle", icon = "–";
-  if (/^OK/.test(text)) { cls = "st-ok"; icon = "✓"; }
-  else if (/ERREUR|ABSENT/.test(text)) { cls = "st-err"; icon = "✕"; }
-  text = text.replace(/ERREUR (-?\d+)/, (s, n) => s + (ERRNO[-n] ? " – " + ERRNO[-n] : ""));
+  if (key === "Capteurs") {
+    /* "1/2 branche(s)  <- RINKO FT absent, EZO-EC OK" */
+    const m = text.match(/^(\d+)\/(\d+)[^<]*(?:<-\s*(.*))?$/);
+    if (m) {
+      const ok = +m[1], n = +m[2];
+      if (n === 0) { cls = "st-idle"; }
+      else if (ok === n) { cls = "st-ok"; icon = "✓"; }
+      else if (ok === 0) { cls = "st-err"; icon = "✕"; }
+      else { cls = "st-warn"; icon = "!"; }
+      const list = (m[3] || "").replace(/ OK\b/g, " ✓ branché").replace(/ absent\b/g, " ✕ ne répond pas")
+                               .replace(/ inconnue\b/g, " ? non testé");
+      text = (n === 0 ? "aucun capteur configuré" : ok + " sur " + n + " répond" + (ok > 1 ? "ent" : ""))
+           + (list ? " · " + list : "");
+    }
+  } else if (/aucun capteur configure/.test(text)) {
+    /* voie qui marche, mais rien n'est prévu dessus */
+    text = text.replace(/\s*<-\s*aucun capteur configure/, " · aucun capteur configuré");
+  } else if (/^OK/.test(text)) {
+    const missing = /\((absent|ERREUR[^)]*|inconnue)\)/.test(text);
+    cls = missing ? "st-warn" : "st-ok"; icon = missing ? "!" : "✓";
+    text = text.replace(/\(OK\)/g, "(branché)").replace(/\(absent\)/g, "(ne répond pas)")
+               .replace(/\(inconnue\)/g, "(non testé)");
+  } else if (/ERREUR|ABSENT/.test(text)) { cls = "st-err"; icon = "✕"; }
+  text = text.replace(/ERREUR (-?\d+)/g, (s, n) => s + (ERRNO[-n] ? " – " + ERRNO[-n] : ""));
   statusRows.set(key, { cls, icon, text: text.replace(/\s*<-\s*/, " · capteur ") });
   renderStatus();
 }
@@ -867,16 +1001,42 @@ function renderSensors() {
     const card = document.createElement("section"); card.className = "card";
     const ok = /^OK/.test(s.etat || "");
     const errCode = (s.etat || "").match(/-?\d+/);
+    const pres = s.presence || "";          /* OK | absent | inconnue | ERREUR n (absent : ancien firmware) */
+    const presCode = pres.match(/-?\d+/);
 
     const head = document.createElement("div"); head.className = "sc-head";
     const idx = document.createElement("span"); idx.className = "idx"; idx.textContent = "#" + s.idx;
     const h = document.createElement("h3"); h.textContent = s.name;
     const badge = document.createElement("span");
-    badge.className = "badge " + (ok ? "ok" : "err");
-    badge.textContent = ok ? "✓ Voie prête"
-      : "✕ " + (s.etat || "état inconnu") + (errCode && ERRNO[-errCode[0]] ? " – " + ERRNO[-errCode[0]] : "");
+    let cls, txt;
+    if (!ok) {
+      cls = "err";
+      txt = "✕ " + (s.etat || "état inconnu") + (errCode && ERRNO[-errCode[0]] ? " – " + ERRNO[-errCode[0]] : "");
+    } else if (!pres) {
+      cls = "warn"; txt = "? Présence non testée (firmware à mettre à jour)";
+    } else if (pres === "OK") {
+      cls = "ok"; txt = "✓ Branché, répond";
+    } else if (pres === "absent") {
+      cls = "err"; txt = "✕ Ne répond pas";
+    } else if (pres === "inconnue") {
+      cls = "warn"; txt = "? Pas encore interrogé";
+    } else {
+      cls = "err";
+      txt = "✕ " + pres + (presCode && ERRNO[-presCode[0]] ? " – " + ERRNO[-presCode[0]] : "");
+    }
+    badge.className = "badge " + cls;
+    badge.textContent = txt;
     head.append(idx, h, badge);
     card.appendChild(head);
+    if (ok && pres && pres !== "OK") card.classList.add("sc-missing");
+
+    if (ok && pres === "absent") {
+      const w = document.createElement("p"); w.className = "sc-warn";
+      w.textContent = "Aucune réponse à la requête de mesure : capteur débranché, mal câblé, "
+        + "hors tension ou réglé à une autre vitesse. Aucune mesure ne sera enregistrée pour lui. "
+        + "Rebranche-le puis clique sur Actualiser.";
+      card.appendChild(w);
+    }
 
     if (s.description) {
       const d = document.createElement("p"); d.className = "sc-desc"; d.textContent = s.description;
@@ -1097,7 +1257,7 @@ function updateAcqState() {
 
 /* Démarrer / Arrêter / durée selon la connexion et l'acquisition */
 function refreshButtons() {
-  const on = !!writer;
+  const on = linked();
   $("btnStart").disabled = !on || acq.running;
   $("btnStop").disabled = !on || !acq.running;
   for (const el of [$("duration"), $("durUnit"), ...document.querySelectorAll(".presets button")]) {
@@ -1147,12 +1307,15 @@ function logLine(text, cls) {
 function sys(text) { logLine(text, "sys"); }
 
 /* Ports déjà autorisés : reconnexion directe sans redemander */
-if ("serial" in navigator) {
+if (HAS_SERIAL) {
   navigator.serial.getPorts().then((ports) => {
     const p = ports.find((x) => x.getInfo().usbVendorId === USB_VID);
     if (p) { sys("Carte déjà autorisée : connexion…"); openPort(p); }
-    else sys("Clique sur « Connecter (USB) » et choisis la sonde CTD (COM3).");
+    else sys("Clique sur « Connecter (USB) » et choisis la sonde CTD"
+             + (HAS_BLE ? ", ou sur « Bluetooth » et choisis « CTD »." : "."));
   });
+} else if (HAS_BLE) {
+  sys("Clique sur « Bluetooth » et choisis « CTD ».");
 }
 </script>
 </body>
