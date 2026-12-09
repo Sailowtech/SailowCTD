@@ -7732,7 +7732,7 @@
 		)
 		(uuid "0fd03139-22cb-48c5-a258-b0dae132273a")
 	)
-	(text "1\n"
+	(text "1.1\n"
 		(exclude_from_sim no)
 		(at 269.24 193.04 0)
 		(effects
@@ -7742,7 +7742,7 @@
 		)
 		(uuid "2dab985a-4c99-49b1-881f-b04f6735464a")
 	)
-	(text "04/11/2026\n"
+	(text "30/11/2026\n"
 		(exclude_from_sim no)
 		(at 213.36 193.294 0)
 		(effects
@@ -7751,6 +7751,26 @@
 			)
 		)
 		(uuid "d573a034-99b8-4df1-ae92-bbabe8239ba6")
+	)
+	(text_box "Need to change the footprint of the connector for a screw connector where you can put the wires directly in the connector for easier use "
+		(exclude_from_sim no)
+		(at 292.1 21.59 0)
+		(size 31.75 35.56)
+		(margins 0.9525 0.9525 0.9525 0.9525)
+		(stroke
+			(width 0)
+			(type solid)
+		)
+		(fill
+			(type none)
+		)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left top)
+		)
+		(uuid "ecc76359-2dd6-4bf5-a653-4996b5c50384")
 	)
 	(junction
 		(at 205.74 83.82)
@@ -8406,7 +8426,7 @@
 	)
 	(wire
 		(pts
-			(xy 205.74 97.79) (xy 212.09 97.79)
+			(xy 205.74 99.06) (xy 209.55 99.06)
 		)
 		(stroke
 			(width 0)
@@ -8586,7 +8606,7 @@
 	)
 	(wire
 		(pts
-			(xy 205.74 115.57) (xy 205.74 118.11)
+			(xy 205.74 116.84) (xy 205.74 119.38)
 		)
 		(stroke
 			(width 0)
@@ -8726,7 +8746,7 @@
 	)
 	(wire
 		(pts
-			(xy 205.74 110.49) (xy 205.74 113.03)
+			(xy 205.74 111.76) (xy 205.74 114.3)
 		)
 		(stroke
 			(width 0)
@@ -8945,7 +8965,7 @@
 		(uuid "12fa62ee-6574-4e19-a6ae-1109ff3964eb")
 	)
 	(label "D-"
-		(at 205.74 110.49 0)
+		(at 205.74 111.76 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -9075,7 +9095,7 @@
 		(uuid "24a2af57-bedc-43d6-a2df-510866e3cc8e")
 	)
 	(label "D+"
-		(at 205.74 115.57 0)
+		(at 205.74 116.84 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -10035,7 +10055,7 @@
 		(uuid "f47d7b26-3008-46a4-becf-def6644828b4")
 	)
 	(label "VBUS"
-		(at 212.09 97.79 180)
+		(at 209.55 99.06 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -10505,7 +10525,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 182.88 163.83 0)
+		(at 182.88 165.1 270)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -10516,7 +10536,7 @@
 		(fields_autoplaced yes)
 		(uuid "0d55516f-784e-445c-9a26-0c65870689ea")
 		(property "Reference" "#PWR054"
-			(at 182.88 170.18 0)
+			(at 176.53 165.1 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10527,7 +10547,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 182.88 168.91 0)
+			(at 177.8 165.1 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10538,7 +10558,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 182.88 163.83 0)
+			(at 182.88 165.1 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10549,7 +10569,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 182.88 163.83 0)
+			(at 182.88 165.1 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10560,7 +10580,7 @@
 			)
 		)
 		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 182.88 163.83 0)
+			(at 182.88 165.1 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11114,7 +11134,7 @@
 	)
 	(symbol
 		(lib_id "Connector:USB_C_Receptacle")
-		(at 190.5 123.19 0)
+		(at 190.5 124.46 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -11122,10 +11142,9 @@
 		(on_board yes)
 		(in_pos_files yes)
 		(dnp no)
-		(fields_autoplaced yes)
 		(uuid "2aa8a269-b6a2-4f5a-a7d3-846a6d6c6115")
 		(property "Reference" "USB_C1"
-			(at 190.5 90.17 0)
+			(at 190.246 95.25 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -11135,7 +11154,7 @@
 			)
 		)
 		(property "Value" "12401610E4#2A"
-			(at 190.5 92.71 0)
+			(at 190.5 93.98 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11146,7 +11165,7 @@
 			)
 		)
 		(property "Footprint" "Connector_USB:USB_C_Receptacle_Amphenol_12401610E4-2A"
-			(at 194.31 123.19 0)
+			(at 194.31 124.46 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11157,7 +11176,7 @@
 			)
 		)
 		(property "Datasheet" "12401610E4#2A"
-			(at 194.31 123.19 0)
+			(at 194.31 124.46 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11168,7 +11187,7 @@
 			)
 		)
 		(property "Description" "USB Full-Featured Type-C Receptacle connector"
-			(at 190.5 123.19 0)
+			(at 190.5 124.46 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11179,7 +11198,7 @@
 			)
 		)
 		(property "Package" ""
-			(at 190.5 123.19 0)
+			(at 190.5 124.46 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -13329,7 +13348,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 190.5 163.83 0)
+		(at 190.5 165.1 90)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -13340,7 +13359,7 @@
 		(fields_autoplaced yes)
 		(uuid "735a4666-be72-4b34-ab02-196b39ddbde7")
 		(property "Reference" "#PWR055"
-			(at 190.5 170.18 0)
+			(at 196.85 165.1 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -13351,7 +13370,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 190.5 168.91 0)
+			(at 195.58 165.1 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -13362,7 +13381,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 190.5 163.83 0)
+			(at 190.5 165.1 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -13373,7 +13392,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 190.5 163.83 0)
+			(at 190.5 165.1 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -13384,7 +13403,7 @@
 			)
 		)
 		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 190.5 163.83 0)
+			(at 190.5 165.1 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)

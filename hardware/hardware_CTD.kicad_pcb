@@ -89,7 +89,6 @@
 		)
 		(capping no)
 		(filling no)
-		(zone_defaults)
 		(pcbplotparams
 			(layerselection 0x00000000_00000000_55555555_5755f5ff)
 			(plot_on_all_layers_selection 0x00000000_00000000_00000000_00000000)
@@ -19886,7 +19885,7 @@
 		(layer "Edge.Cuts")
 		(uuid "1cb05c21-4305-4ea5-953c-9cdd122d7875")
 	)
-	(gr_text "Max Peseux"
+	(gr_text "CTD v1"
 		(at 75 49.5 0)
 		(layer "F.SilkS")
 		(uuid "24994b3b-6a23-42c7-a6b2-d31c547a7df9")
