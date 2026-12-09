@@ -104,8 +104,18 @@ static int parse(const char *reply, float *out, size_t max)
 /* Pas de calibration par la liaison série : .cal_steps reste vide (NULL).
  * Même principe que ezo.c si besoin : CAL_MESSAGE / CAL_MEASURE / CAL_WAIT. */
 
+/* Grandeurs mesurées, dans l'ordre de parse() (commande "sensors") */
+static const struct sensor_field fields[OUT_COUNT] = {
+    { "Canal 0 (Chl-a)", "µg/L" },
+    { "Canal 1", "" },
+    { "Canal 2", "" },
+};
+
 const struct sensor_profile trilux_profile = {
     .name = "TriLux",
+    .description = "Fluorimètre 3 canaux (Chelsea TriLux) : chlorophylle a et phycobilines / turbidité",
+    .fields = fields,
+    .n_fields = OUT_COUNT,
     .bus = SENSOR_BUS_UART_A,        /* RS-232 : passer par un MAX3232 externe, ou RS232 si libre */
     .baud = 9600,
     .eol = "\r\n",

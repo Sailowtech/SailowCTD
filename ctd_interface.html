@@ -71,6 +71,31 @@
   .dot.wait { background: var(--warning); }
   header .spacer { flex: 1; }
 
+  .tabs { display: flex; gap: 4px; margin-left: 12px; }
+  .tab { border: none; background: none; padding: 7px 12px; color: var(--text-secondary); font-weight: 600; border-radius: 8px; }
+  .tab.active { color: var(--text-primary); background: var(--accent-wash); }
+  .tab .count { font-weight: 500; color: var(--text-secondary); }
+
+  main.single { grid-template-columns: 1fr; align-content: start; }
+  main[hidden] { display: none; }
+  .view-head { display: flex; align-items: center; gap: 12px; }
+  .view-head h2 { margin: 0; font-size: 18px; }
+  .view-head .spacer { flex: 1; }
+  .sensor-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 16px; }
+  .sc-head { display: flex; align-items: baseline; gap: 10px; }
+  .sc-head h3 { margin: 0; font-size: 17px; }
+  .sc-head .idx { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  .badge { margin-left: auto; font-size: 12.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+  .badge.ok { color: var(--good-text); background: rgba(10, 172, 35, .12); }
+  .badge.err { color: var(--critical); background: rgba(220, 60, 61, .12); }
+  .sc-desc { color: var(--text-secondary); margin: 4px 0 12px; }
+  .kv { display: grid; grid-template-columns: 150px 1fr; gap: 4px 12px; margin: 0 0 12px; }
+  .kv dt { color: var(--text-secondary); }
+  .kv dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .kv code, .sc-desc code { font-family: var(--mono); font-size: 12.5px; background: var(--surface-2); border: 1px solid var(--grid); padding: 0 5px; border-radius: 4px; }
+  .sc-fields th, .sc-fields td { padding: 5px 8px; }
+  .sc-fields { border: 1px solid var(--grid); border-radius: 8px; overflow: hidden; }
+
   button {
     font: inherit; font-weight: 550;
     padding: 7px 14px;
@@ -136,6 +161,13 @@
   .status-empty { color: var(--text-secondary); }
 
   .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+  .duration { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .duration label { font-weight: 600; }
+  .duration input { width: 90px; font-variant-numeric: tabular-nums; }
+  .presets { display: flex; gap: 6px; flex-basis: 100%; }
+  .presets button { padding: 4px 9px; font-size: 12.5px; font-weight: 500; }
+  .acq-bar { height: 6px; border-radius: 3px; background: var(--grid); margin-top: 10px; overflow: hidden; }
+  .acq-bar > div { height: 100%; width: 0; background: var(--accent); border-radius: 3px; transition: width .4s linear; }
   .row { display: flex; gap: 8px; }
   .row input { flex: 1; }
 
@@ -214,6 +246,10 @@
 <header>
   <h1>Sonde CTD</h1>
   <div class="conn"><span id="connDot" class="dot"></span><span id="connText">Non connectée</span></div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" class="tab active" data-view="viewDash" aria-selected="true">Tableau de bord</button>
+    <button role="tab" class="tab" data-view="viewSensors" aria-selected="false">Capteurs <span id="sensorCount" class="count"></span></button>
+  </nav>
   <div class="spacer"></div>
   <button id="btnConnect" class="primary">Connecter (USB)</button>
 </header>
@@ -222,7 +258,7 @@
   Ce navigateur ne gère pas Web Serial. Ouvre cette page dans <b>Chrome</b> ou <b>Edge</b> (sur ordinateur).
 </div>
 
-<main>
+<main id="viewDash">
   <div class="col">
     <section class="card">
       <h2>État <span class="right"><button id="btnStatus" disabled>Actualiser</button></span></h2>
@@ -231,12 +267,29 @@
 
     <section class="card">
       <h2>Acquisition</h2>
+      <div class="duration">
+        <label for="duration">Durée</label>
+        <input id="duration" type="number" min="1" max="86400" step="1" value="10" disabled>
+        <select id="durUnit" disabled title="Unité">
+          <option value="1">s</option>
+          <option value="60">min</option>
+          <option value="3600">h</option>
+        </select>
+        <div class="presets">
+          <button type="button" data-s="10" disabled>10 s</button>
+          <button type="button" data-s="60" disabled>1 min</button>
+          <button type="button" data-s="600" disabled>10 min</button>
+          <button type="button" data-s="3600" disabled>1 h</button>
+        </div>
+      </div>
       <div class="btns">
         <button id="btnStart" class="primary" disabled>▶ Démarrer</button>
+        <button id="btnStop" class="danger" disabled>■ Arrêter</button>
         <button id="btnRead" disabled>Lire les mesures</button>
         <button id="btnReset" class="danger" disabled>Effacer la carte SD</button>
       </div>
-      <p id="acqState" class="hint">Une acquisition dure 10 s.</p>
+      <div id="acqBar" class="acq-bar" hidden><div id="acqFill"></div></div>
+      <p id="acqState" class="hint">Choisis une durée (1 s à 24 h), puis Démarrer.</p>
     </section>
 
     <section class="card">
@@ -288,6 +341,18 @@
   </div>
 </main>
 
+<main id="viewSensors" class="single" hidden>
+  <div class="view-head">
+    <h2>Capteurs branchés</h2>
+    <span id="sensorsWhen" class="hint" style="margin:0"></span>
+    <div class="spacer"></div>
+    <button id="btnSensors" disabled>Actualiser</button>
+  </div>
+  <div id="sensorList" class="sensor-grid">
+    <div class="empty">Connecte la carte pour voir la liste des capteurs.</div>
+  </div>
+</main>
+
 <script>
 "use strict";
 
@@ -311,7 +376,8 @@ const FIELDS = {
 const ERRNO = {
   5: "erreur d'entrée/sortie", 11: "réessayer", 12: "mémoire insuffisante",
   19: "périphérique absent", 22: "argument invalide", 28: "carte pleine",
-  61: "pas de donnée", 77: "trame invalide", 116: "pas de réponse (délai dépassé)",
+  61: "pas de donnée", 77: "trame invalide", 112: "voie déjà utilisée par un autre capteur",
+  116: "pas de réponse (délai dépassé)",
   122: "commande trop longue", 140: "annulé",
 };
 
@@ -367,6 +433,8 @@ async function openPort(p) {
   try { await port.setSignals({ dataTerminalReady: true, requestToSend: true }); } catch (_) {}
   setConn("on", "Connectée");
   setEnabled(true);
+  /* liste des capteurs, une fois l'accueil de la carte passé */
+  setTimeout(() => { if (writer) send("sensors"); }, 1500);
   sys("Connectée.");
   readLoop();
 }
@@ -433,10 +501,11 @@ function setConn(state, text) {
 }
 
 function setEnabled(on) {
-  for (const id of ["btnStatus", "btnStart", "btnRead", "btnReset", "btnCal", "consoleInput",
+  for (const id of ["btnStatus", "btnSensors", "btnRead", "btnReset", "btnCal", "consoleInput",
                     "btnSend", "txSensor", "txText", "btnTx"]) {
     $(id).disabled = !on;
   }
+  refreshButtons();
 }
 
 /* ================================================================== */
@@ -460,6 +529,11 @@ function handleLine(raw) {
   if (line === "") return;
 
   if (dump) { if (handleDump(line)) return; }
+  if (sensorBlock) { if (handleSensorLine(line)) return; }
+  {
+    const m0 = line.match(/^--- capteurs: (\d+) ---$/);
+    if (m0) { sensorBlock = []; logLine(line, ""); return; }
+  }
 
   logLine(line, line.startsWith("!") || /erreur -?\d+/.test(line) ? "err" : "");
 
@@ -475,9 +549,12 @@ function handleLine(raw) {
     $("recSummary").textContent = "Lecture de " + m[1] + " enregistrement(s)…";
   } else if ((m = line.match(/^! (.+?): erreur (-?\d+)$/))) {
     liveError(m[1], +m[2]);
-  } else if ((m = line.match(/^Acquisition terminee \((.+)\)$/))) {
-    acqRunning.delete(m[1]);
-    updateAcqState();
+  } else if ((m = line.match(/^Acquisition lancee pour (\d+) s$/))) {
+    acqStarted(+m[1]);
+  } else if ((m = line.match(/^Acquisition (terminee|arretee) \((.+)\)$/))) {
+    acqFinished(m[2], m[1] === "arretee");
+  } else if (line.startsWith("! acquisition deja en cours")) {
+    if (!acq.running) acqStarted(0);       /* lancée ailleurs (Bluetooth...) : durée inconnue */
   } else if (line === "Memoire videe") {
     records = []; renderRecords();
     $("recSummary").textContent = "Carte SD effacée.";
@@ -611,6 +688,7 @@ function fmt(v) {
 }
 
 function renderLive() {
+  if (!$("viewSensors").hidden && sensorInfo.length) renderSensors();
   const box = $("live"); box.innerHTML = "";
   const names = Object.keys(live);
   if (!names.length) { box.innerHTML = '<div class="empty">Aucune mesure pour l\'instant.</div>'; return; }
@@ -709,11 +787,157 @@ function sparkline(points, label, unit, tile) {
 /* Mesures enregistrées                                                */
 /* ================================================================== */
 
+/* Nom et unité d'une grandeur : d'abord la carte (commande "sensors"), sinon FIELDS */
+function fieldInfo(sensorName, f) {
+  const info = sensorInfo.find((x) => x.name === sensorName);
+  if (info && info.fields[f]) return info.fields[f];
+  const fd = (FIELDS[sensorName] || [])[f];
+  return fd ? { name: fd[0], unit: fd[1] } : null;
+}
+
 function fieldName(s, f) {
   const name = sensorNames[s] || "capteur " + s;
-  const fd = (FIELDS[name] || [])[f];
-  return { name, field: fd ? fd[0] : "valeur " + f, unit: fd ? fd[1] : "" };
+  const fd = fieldInfo(name, f);
+  return { name, field: fd ? fd.name : "valeur " + f, unit: fd ? fd.unit : "" };
 }
+
+/* ================================================================== */
+/* Onglet Capteurs (commande "sensors")                                */
+/* ================================================================== */
+
+let sensorInfo = [];          /* [{idx, name, description, voie, ... fields:[{name,unit}]}] */
+let sensorBlock = null;       /* lecture en cours */
+
+function handleSensorLine(line) {
+  let m;
+  if (line.startsWith("--- fin capteurs ---")) {
+    sensorInfo = sensorBlock; sensorBlock = null;
+    for (const s of sensorInfo) sensorNames[s.idx] = s.name;
+    rebuildSensorSelect();
+    $("sensorsWhen").textContent = "mis à jour à " + new Date().toLocaleTimeString();
+    logLine("(" + sensorInfo.length + " capteur(s) décrits — voir l'onglet Capteurs)", "sys");
+    renderSensors(); renderLive();
+    return true;
+  }
+  if ((m = line.match(/^capteur (\d+): (.+)$/))) {
+    sensorBlock.push({ idx: +m[1], name: m[2].trim(), fields: [] });
+    return true;
+  }
+  const cur = sensorBlock[sensorBlock.length - 1];
+  if (!cur) return false;
+  if ((m = line.match(/^\s+grandeur (\d+): (.*?)\|(.*)$/))) {
+    cur.fields[+m[1]] = { name: m[2], unit: m[3] };
+    return true;
+  }
+  if ((m = line.match(/^\s+([a-z_]+): (.*)$/))) {
+    cur[m[1]] = m[2];
+    return true;
+  }
+  return false;
+}
+
+function rebuildSensorSelect() {
+  const sel = $("txSensor"), prev = sel.value; sel.innerHTML = "";
+  for (const [i, n] of Object.entries(sensorNames)) {
+    const o = document.createElement("option"); o.value = i; o.textContent = i + " – " + n; sel.appendChild(o);
+  }
+  if (prev) sel.value = prev;
+}
+
+const VOIE_TXT = {
+  RS232: "RS‑232 — connecteur RS232_OUTPUT1 (UART du nRF + MAX3232)",
+  UART_A: "UART A — connecteur CONN_UART1, TXA/RXA (pont SC16IS752)",
+  UART_B: "UART B — connecteur CONN_UART1, TXB/RXB (pont SC16IS752)",
+  GPIO_UART: "UART natif — connecteur GPIO, GPIO_1 (TX) / GPIO_2 (RX)",
+  I2C: "I2C — bus partagé (SCL P0.13, SDA P1.02)",
+};
+
+function hz(f) {
+  const v = parseFloat(f);
+  if (!Number.isFinite(v) || v <= 0) return "—";
+  return v >= 1 ? (+v.toFixed(2)) + " Hz" : "1 mesure / " + (+(1 / v).toFixed(1)) + " s";
+}
+
+function renderSensors() {
+  const box = $("sensorList"); box.innerHTML = "";
+  $("sensorCount").textContent = sensorInfo.length ? "(" + sensorInfo.length + ")" : "";
+  if (!sensorInfo.length) { box.innerHTML = '<div class="empty">Aucun capteur décrit par la carte.</div>'; return; }
+
+  for (const s of sensorInfo) {
+    const card = document.createElement("section"); card.className = "card";
+    const ok = /^OK/.test(s.etat || "");
+    const errCode = (s.etat || "").match(/-?\d+/);
+
+    const head = document.createElement("div"); head.className = "sc-head";
+    const idx = document.createElement("span"); idx.className = "idx"; idx.textContent = "#" + s.idx;
+    const h = document.createElement("h3"); h.textContent = s.name;
+    const badge = document.createElement("span");
+    badge.className = "badge " + (ok ? "ok" : "err");
+    badge.textContent = ok ? "✓ Voie prête"
+      : "✕ " + (s.etat || "état inconnu") + (errCode && ERRNO[-errCode[0]] ? " – " + ERRNO[-errCode[0]] : "");
+    head.append(idx, h, badge);
+    card.appendChild(head);
+
+    if (s.description) {
+      const d = document.createElement("p"); d.className = "sc-desc"; d.textContent = s.description;
+      card.appendChild(d);
+    }
+
+    const dl = document.createElement("dl"); dl.className = "kv";
+    const add = (k, v, code) => {
+      const dt = document.createElement("dt"); dt.textContent = k;
+      const dd = document.createElement("dd");
+      if (code) { const c = document.createElement("code"); c.textContent = v; dd.appendChild(c); }
+      else dd.textContent = v;
+      dl.append(dt, dd);
+    };
+    add("Branchement", VOIE_TXT[s.voie] || s.voie || "—");
+    if (s.vitesse) add("Vitesse", s.vitesse + " (8N1)");
+    if (s.adresse) add("Adresse I2C", s.adresse + " (" + parseInt(s.adresse, 16) + ")");
+    add("Échantillonnage", hz(s.frequence) + (s.periode_ms ? " — une mesure toutes les " + s.periode_ms + " ms" : ""));
+    if (s.timeout_ms) add("Délai de réponse max", s.timeout_ms + " ms");
+    if (s.delai_lecture_ms) add("Délai avant lecture", s.delai_lecture_ms + " ms");
+    if (s.requete) {
+      if (s.requete.startsWith("(")) add("Requête de mesure", "aucune : le capteur envoie seul (écoute)");
+      else add("Requête de mesure", s.requete, true);
+    }
+    const nCal = parseInt(s.calibration, 10);
+    add("Calibration", nCal ? "oui, " + nCal + " étape(s) — onglet Tableau de bord" : "non");
+    card.appendChild(dl);
+
+    const wrap = document.createElement("div"); wrap.className = "sc-fields";
+    const t = document.createElement("table");
+    t.innerHTML = "<thead><tr><th>#</th><th>Grandeur</th><th>Unité</th><th>Dernière valeur</th></tr></thead>";
+    const tb = document.createElement("tbody");
+    const lv = live[s.name];
+    s.fields.forEach((f, i) => {
+      const tr = document.createElement("tr");
+      const last = lv && lv.fields[i] && lv.fields[i].values.length
+        ? fmt(lv.fields[i].values[lv.fields[i].values.length - 1].v) : "—";
+      for (const [txt, num] of [[i, true], [f.name, false], [f.unit || "—", false], [last, true]]) {
+        const td = document.createElement("td"); td.textContent = txt; if (num) td.className = "num"; tr.appendChild(td);
+      }
+      tb.appendChild(tr);
+    });
+    t.appendChild(tb); wrap.appendChild(t); card.appendChild(wrap);
+    box.appendChild(card);
+  }
+}
+
+$("btnSensors").onclick = () => send("sensors");
+
+/* Onglets */
+document.querySelectorAll(".tab").forEach((b) => {
+  b.onclick = () => {
+    document.querySelectorAll(".tab").forEach((x) => {
+      const on = x === b;
+      x.classList.toggle("active", on);
+      x.setAttribute("aria-selected", on);
+      $(x.dataset.view).hidden = !on;
+    });
+    if (b.dataset.view === "viewSensors") renderSensors();
+  };
+});
 
 function renderRecords(errs = 0) {
   const body = $("recBody"); body.innerHTML = "";
@@ -762,11 +986,95 @@ $("btnCsv").onclick = () => {
 /* ================================================================== */
 
 $("btnStatus").onclick = () => send("status");
+/* --- Durée d'acquisition -------------------------------------------- */
+
+const ACQ_MAX_S = 86400;
+const acq = { running: false, startT: 0, durS: 0, timer: null, stopped: false };
+
+function durationSeconds() {
+  const v = Number($("duration").value), unit = Number($("durUnit").value);
+  if (!Number.isFinite(v) || v <= 0) return NaN;
+  return Math.round(v * unit);
+}
+
+function setDuration(s) {
+  /* choisit l'unité la plus lisible : 600 s -> 10 min, 3600 s -> 1 h */
+  const unit = s % 3600 === 0 ? 3600 : s % 60 === 0 && s >= 60 ? 60 : 1;
+  $("duration").value = s / unit;
+  $("durUnit").value = String(unit);
+  saveDuration();
+}
+
+function saveDuration() {
+  const s = durationSeconds();
+  try { if (s > 0) localStorage.setItem("ctd.duration", String(s)); } catch (_) {}
+  checkDuration();
+}
+
+function checkDuration() {
+  const s = durationSeconds();
+  const ok = s >= 1 && s <= ACQ_MAX_S;
+  $("duration").setCustomValidity(ok ? "" : "Entre 1 s et 24 h");
+  if (!acq.running) {
+    $("acqState").textContent = ok
+      ? "Acquisition de " + fmtDur(s) + (s >= 60 ? " (" + s + " s)." : ".")
+      : "Durée invalide : entre 1 s et 24 h.";
+    $("acqState").style.color = ok ? "" : "var(--critical)";
+  }
+  return ok;
+}
+
+function fmtDur(s) {
+  s = Math.max(0, Math.round(s));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  if (h) return h + " h" + (m ? " " + String(m).padStart(2, "0") + " min" : "");
+  if (m) return m + " min" + (sec ? " " + String(sec).padStart(2, "0") + " s" : "");
+  return sec + " s";
+}
+
+$("duration").addEventListener("input", saveDuration);
+$("durUnit").addEventListener("change", saveDuration);
+document.querySelectorAll(".presets button").forEach((b) => {
+  b.onclick = () => setDuration(Number(b.dataset.s));
+});
+{
+  let saved = 0;
+  try { saved = Number(localStorage.getItem("ctd.duration")); } catch (_) {}
+  if (saved >= 1 && saved <= ACQ_MAX_S) setDuration(saved); else checkDuration();
+}
+
 $("btnStart").onclick = () => {
-  Object.values(sensorNames).forEach((n) => acqRunning.add(n));
-  updateAcqState();
-  send("start");
+  if (!checkDuration()) { $("duration").reportValidity(); return; }
+  send("start " + durationSeconds());
 };
+$("btnStop").onclick = () => send("stop");
+
+/* La carte confirme : "Acquisition lancee pour N s" */
+function acqStarted(durS) {
+  Object.values(sensorNames).forEach((n) => acqRunning.add(n));
+  if (!acqRunning.size) Object.keys(FIELDS).forEach((n) => acqRunning.add(n));
+  Object.assign(acq, { running: true, startT: Date.now(), durS, stopped: false });
+  clearInterval(acq.timer);
+  acq.timer = setInterval(updateAcqState, 500);
+  updateAcqState();
+}
+
+function acqFinished(name, stopped) {
+  acqRunning.delete(name);
+  if (stopped) acq.stopped = true;
+  if (acqRunning.size === 0 && acq.running) {
+    acq.running = false;
+    clearInterval(acq.timer);
+    const real = (Date.now() - acq.startT) / 1000;
+    $("acqBar").hidden = true;
+    $("acqState").style.color = "";
+    $("acqState").textContent = (acq.stopped ? "Acquisition arrêtée après " : "Acquisition terminée (") +
+      fmtDur(real) + (acq.stopped ? "." : ").") + " « Lire les mesures » pour les récupérer.";
+    refreshButtons();
+  } else {
+    updateAcqState();
+  }
+}
 $("btnRead").onclick = () => send("read");
 $("btnReset").onclick = () => {
   if (confirm("Effacer toutes les mesures de la carte SD ? C'est définitif.")) send("reset");
@@ -774,9 +1082,27 @@ $("btnReset").onclick = () => {
 $("btnCal").onclick = () => send("cal");
 
 function updateAcqState() {
-  $("acqState").textContent = acqRunning.size
-    ? "Acquisition en cours : " + [...acqRunning].join(", ") + "…"
-    : "Une acquisition dure 10 s.";
+  refreshButtons();
+  if (!acq.running) { checkDuration(); return; }
+  const el = (Date.now() - acq.startT) / 1000;
+  const frac = acq.durS ? Math.min(1, el / acq.durS) : 0;
+  $("acqBar").hidden = false;
+  $("acqFill").style.width = (frac * 100).toFixed(1) + "%";
+  $("acqState").style.color = "";
+  $("acqState").textContent = acq.durS
+    ? "En cours : " + fmtDur(el) + " / " + fmtDur(acq.durS) + " — reste " + fmtDur(acq.durS - el) +
+      " (" + [...acqRunning].join(", ") + ")"
+    : "Acquisition en cours (lancée ailleurs, durée inconnue).";
+}
+
+/* Démarrer / Arrêter / durée selon la connexion et l'acquisition */
+function refreshButtons() {
+  const on = !!writer;
+  $("btnStart").disabled = !on || acq.running;
+  $("btnStop").disabled = !on || !acq.running;
+  for (const el of [$("duration"), $("durUnit"), ...document.querySelectorAll(".presets button")]) {
+    el.disabled = !on || acq.running;
+  }
 }
 
 $("txForm").onsubmit = (e) => {

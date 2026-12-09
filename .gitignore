@@ -1,4 +1,4 @@
 /.vscode
 
-nordic_ctd/build/
-nordic_ctd/build_ctd/
+firmware/build/
+firmware/build_ctd/

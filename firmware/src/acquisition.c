@@ -2,13 +2,20 @@
 
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
+#include <zephyr/sys/atomic.h>
+#include <errno.h>
+#include <stdlib.h>
 #include <math.h>
 #include "protocols/sensor_bus.h"
 #include "sensors/sensor_profile.h"
 #include "storage/ctd_storage.h"
 
-#define ACQ_DURATION_MS 10000   /* durée totale d'une session */
 #define ACQ_MAX_FIELDS  16      /* champs max par réponse */
+#define STOP_POLL_MS    100     /* réactivité de "stop" entre deux mesures */
+
+static uint32_t acq_duration_ms = ACQ_DEFAULT_S * 1000;  /* fixée par acquisition_trigger() */
+static atomic_t acq_running;    /* nombre de capteurs encore en acquisition */
+static atomic_t acq_stop;       /* demande d'arrêt */
 
 /* Commande, période, timeout, bus, checksum et conversion : voir le profil du
  * capteur (sensors/<capteur>.c). Un thread d'acquisition par capteur. */
@@ -35,10 +42,18 @@ static void acq_thread(void *a, void *b, void *c)
     while (1) {
         k_sem_take(&start_sem[idx], K_FOREVER);   /* attend "start" */
 
-        int64_t next = k_uptime_get();
-        int64_t end  = next + ACQ_DURATION_MS;
+        if (sensor_bus_check(idx)) {
+            /* port déjà pris par un autre capteur : signalé une fois, rien n'est mesuré */
+            printk("! %s: ignore (voie deja utilisee, voir status)\n", p->name);
+            printk("Acquisition terminee (%s)\n", p->name);
+            atomic_dec(&acq_running);
+            continue;
+        }
 
-        while (next < end) {
+        int64_t next = k_uptime_get();
+        int64_t end  = next + acq_duration_ms;
+
+        while (next < end && !atomic_get(&acq_stop)) {
             uint32_t t = k_uptime_get_32();
             int n = sensor_bus_query(p, resp, sizeof(resp), K_MSEC(p->acq_timeout_ms));
 
@@ -78,9 +93,15 @@ static void acq_thread(void *a, void *b, void *c)
             }
 
             next += p->acq_period_ms;               /* pas de dérive */
-            k_sleep(K_TIMEOUT_ABS_MS(next));
+            /* attente jusqu'à la prochaine mesure, interrompue par "stop" */
+            for (int64_t now = k_uptime_get(); now < next && !atomic_get(&acq_stop);
+                 now = k_uptime_get()) {
+                k_msleep((int32_t)MIN(next - now, STOP_POLL_MS));
+            }
         }
-        printk("Acquisition terminee (%s)\n", p->name);
+        printk(atomic_get(&acq_stop) ? "Acquisition arretee (%s)\n"
+                                     : "Acquisition terminee (%s)\n", p->name);
+        atomic_dec(&acq_running);
     }
 }
 
@@ -100,8 +121,19 @@ static void store_thread(void *a, void *b, void *c)
     }
 }
 
-K_THREAD_DEFINE(acq0_tid,  2048, acq_thread,   (void *)0, NULL, NULL, 5, 0, SYS_FOREVER_MS);
-K_THREAD_DEFINE(acq1_tid,  2048, acq_thread,   (void *)1, NULL, NULL, 5, 0, SYS_FOREVER_MS);
+/* Un thread d'acquisition par capteur de sensors[], créés au démarrage :
+ * ajouter un capteur ne demande rien ici. */
+#define ACQ_STACK_SIZE  2048
+#define ACQ_PRIO        5
+#define ACQ_MAX_SENSORS 16      /* 2 Ko de RAM par capteur */
+
+BUILD_ASSERT(N_SENSORS >= 1 && N_SENSORS <= ACQ_MAX_SENSORS,
+             "sensors[] : entre 1 et ACQ_MAX_SENSORS capteurs");
+BUILD_ASSERT(N_SENSORS <= 0xFF, "CTD_ID code le capteur sur 8 bits");
+
+K_THREAD_STACK_ARRAY_DEFINE(acq_stacks, N_SENSORS, ACQ_STACK_SIZE);
+static struct k_thread acq_threads[N_SENSORS];
+
 K_THREAD_DEFINE(store_tid, 3072, store_thread, NULL, NULL, NULL, 6, 0, SYS_FOREVER_MS);
 
 void acquisition_start(void)
@@ -116,14 +148,75 @@ void acquisition_start(void)
         k_sem_init(&start_sem[i], 0, 1);
     }
     k_thread_start(store_tid);
-    k_thread_start(acq0_tid);
-    k_thread_start(acq1_tid);
+    for (int i = 0; i < N_SENSORS; i++) {
+        k_tid_t tid = k_thread_create(&acq_threads[i], acq_stacks[i],
+                                      K_THREAD_STACK_SIZEOF(acq_stacks[i]),
+                                      acq_thread, (void *)(uintptr_t)i, NULL, NULL,
+                                      ACQ_PRIO, 0, K_NO_WAIT);
+
+        k_thread_name_set(tid, sensors[i]->name);
+    }
 }
 
-/* "start" : lance les deux acquisitions en même temps */
-void acquisition_trigger(void)
+/* "start [s]" : lance tous les capteurs en même temps, pour duration_s secondes */
+int acquisition_trigger(uint32_t duration_s)
 {
+    if (duration_s == 0) {
+        duration_s = ACQ_DEFAULT_S;
+    }
+    if (duration_s > ACQ_MAX_S) {
+        return -EINVAL;
+    }
+    if (!atomic_cas(&acq_running, 0, N_SENSORS)) {
+        return -EBUSY;
+    }
+    acq_duration_ms = duration_s * 1000;
+    atomic_clear(&acq_stop);
     for (int i = 0; i < N_SENSORS; i++) {
         k_sem_give(&start_sem[i]);
     }
+    return 0;
+}
+
+int acquisition_command(const char *arg)
+{
+    char *end;
+    unsigned long s = 0;
+
+    while (*arg == ' ') {
+        arg++;
+    }
+    if (*arg != '\0') {
+        s = strtoul(arg, &end, 10);
+        while (*end == ' ') {
+            end++;
+        }
+        if (end == arg || *end != '\0' || s == 0) {
+            printk("usage: start [secondes]  (1 a %u, defaut %u)\n", ACQ_MAX_S, ACQ_DEFAULT_S);
+            return -EINVAL;
+        }
+    }
+
+    int rc = acquisition_trigger((uint32_t)MIN(s, (unsigned long)ACQ_MAX_S + 1));
+
+    if (rc == -EBUSY) {
+        printk("! acquisition deja en cours (stop pour l'arreter)\n");
+    } else if (rc == -EINVAL) {
+        printk("! duree trop longue (max %u s)\n", ACQ_MAX_S);
+    } else {
+        printk("Acquisition lancee pour %u s\n", acq_duration_ms / 1000);
+    }
+    return rc;
+}
+
+void acquisition_stop(void)
+{
+    if (atomic_get(&acq_running)) {
+        atomic_set(&acq_stop, 1);
+    }
+}
+
+bool acquisition_running(void)
+{
+    return atomic_get(&acq_running) != 0;
 }

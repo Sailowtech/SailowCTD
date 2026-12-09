@@ -134,9 +134,16 @@ static void nus_received(struct bt_conn *conn, const uint8_t *const data,
 
     printk("BLE RX: %s\n", cmd);
 
-    if (strcmp(cmd, "start") == 0) {
-        acquisition_trigger();
-        bt_nus_send(conn, "OK start\n", 9);
+    if (strcmp(cmd, "start") == 0 || strncmp(cmd, "start ", 6) == 0) {
+        int rc = acquisition_command(cmd + 5);   /* "start" ou "start <secondes>" */
+        const char *r = (rc == 0)       ? "OK start\n"
+                      : (rc == -EBUSY)  ? "ERR deja en cours\n"
+                                        : "ERR duree invalide\n";
+
+        bt_nus_send(conn, r, strlen(r));
+    } else if (strcmp(cmd, "stop") == 0) {
+        acquisition_stop();
+        bt_nus_send(conn, "OK stop\n", 8);
     } else if (strcmp(cmd, "read") == 0) {
         if (read_conn == NULL) {             /* pas de lecture déjà en cours */
             read_conn = bt_conn_ref(conn);

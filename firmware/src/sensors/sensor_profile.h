@@ -2,6 +2,7 @@
 #define SENSOR_PROFILE_H
 
 #include <stdint.h>
+#include <zephyr/sys/util.h>   /* ARRAY_SIZE */
 #include <stddef.h>
 
 #define SENSOR_LINE_MAX 96   /* taille max d'une trame (requête ou réponse) */
@@ -49,12 +50,21 @@ struct cal_step {
 #define CAL_MEASURE(n)     { .type = CAL_STEP_MEASURE, .value = (n) }
 #define CAL_WAIT(s)        { .type = CAL_STEP_WAIT,    .value = (s) }
 
+/* Une grandeur mesurée, dans l'ordre où parse() remplit out[] */
+struct sensor_field {
+    const char *name;           /* "Température" */
+    const char *unit;           /* "°C" ("" si sans unité) */
+};
+
 /*
  * Profil d'un capteur : tout ce qui lui est propre (trames, checksum,
  * conversion) est dans sensors/<capteur>.c.
  */
 struct sensor_profile {
     const char *name;
+    const char *description;    /* ce que c'est, en une ligne (commande "sensors") */
+    const struct sensor_field *fields;   /* grandeurs mesurées (commande "sensors") */
+    uint8_t n_fields;
     enum sensor_bus bus;
     uint16_t i2c_addr;          /* I2C : adresse 7 bits */
     uint32_t i2c_wait_ms;       /* I2C : délai avant lecture */
@@ -84,15 +94,21 @@ extern const struct sensor_profile ezo_ec_uart_profile;
 extern const struct sensor_profile trilux_profile;
 
 /*
- * Table des capteurs acquis par "start".
- * Ordre = identifiant du capteur stocké dans chaque enregistrement (0, 1, ...).
- * Pour ajouter un capteur : extern ci-dessus, une ligne ici, N_SENSORS + 1,
- * et un thread d'acquisition de plus dans acquisition.c.
+ * Table des capteurs acquis par "start" : LE SEUL ENDROIT À MODIFIER.
+ *
+ * Changer de capteur  : remplacer sa ligne.
+ * Ajouter un capteur  : écrire sensors/<capteur>.c (compilé automatiquement),
+ *                       ajouter son extern ci-dessus et une ligne À LA FIN ici.
+ *
+ * L'ordre = numéro du capteur stocké dans chaque mesure de la carte SD :
+ * ajouter à la fin, sinon les anciennes mesures changent de capteur.
+ * Un seul capteur par voie série (et par adresse I2C) : un doublon est
+ * signalé au démarrage et ignoré. Un thread d'acquisition est créé par ligne.
  */
-#define N_SENSORS 2
-static const struct sensor_profile *const sensors[N_SENSORS] = {
-    [0] = &rinko_ft_profile,   /* UART */
-    [1] = &ezo_ec_uart_profile, /* UART_A ; version I2C : &ezo_ec_profile */
+static const struct sensor_profile *const sensors[] = {
+    &rinko_ft_profile,          /* 0 : RS232 */
+    &ezo_ec_uart_profile,       /* 1 : UART_A ; version I2C : &ezo_ec_profile */
 };
+#define N_SENSORS ((int)ARRAY_SIZE(sensors))
 
 #endif /* SENSOR_PROFILE_H */

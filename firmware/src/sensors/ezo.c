@@ -117,8 +117,19 @@ static const struct cal_step calibration_steps[] = {
 /* 4. PROFIL                                                          */
 /* ================================================================== */
 
+/* Grandeurs mesurées, dans l'ordre de parse() (commande "sensors") */
+static const struct sensor_field fields[OUT_COUNT] = {
+    { "Conductivité", "µS/cm" },
+    { "TDS", "ppm" },
+    { "Salinité", "PSU" },
+    { "Densité", "SG" },
+};
+
 const struct sensor_profile ezo_ec_profile = {
     .name = "EZO-EC",
+    .description = "Conductivité, salinité, TDS et densité (Atlas Scientific EZO-EC, sonde K10)",
+    .fields = fields,
+    .n_fields = OUT_COUNT,
     .bus = SENSOR_BUS_I2C,
     .i2c_addr = 100,                 /* adresse par défaut de l'EZO-EC */
     .i2c_wait_ms = 600,              /* temps de mesure de la commande R */

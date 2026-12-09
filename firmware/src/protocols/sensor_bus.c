@@ -55,6 +55,67 @@ static struct uart_port ports[SENSOR_N_UART_PORTS];
 static int bridge_err = 1;      /* 1 = pont non utilisé, 0 = OK, < 0 = erreur */
 static bool i2c_ok;
 
+/* Pour chaque capteur : -1, ou l'index du capteur qui occupe déjà sa voie
+ * (même port série, ou même adresse I2C). Rempli par find_conflicts(). */
+static int8_t conflict_with[N_SENSORS];
+
+static void find_conflicts(void)
+{
+    for (int i = 0; i < N_SENSORS; i++) {
+        const struct sensor_profile *p = sensors[i];
+
+        conflict_with[i] = -1;
+        for (int j = 0; j < i && conflict_with[i] < 0; j++) {
+            const struct sensor_profile *q = sensors[j];
+
+            if (conflict_with[j] >= 0 || q->bus != p->bus) {
+                continue;
+            }
+            if (p->bus != SENSOR_BUS_I2C || q->i2c_addr == p->i2c_addr) {
+                conflict_with[i] = j;
+            }
+        }
+        if (conflict_with[i] >= 0) {
+            const struct sensor_profile *q = sensors[conflict_with[i]];
+
+            if (p->bus == SENSOR_BUS_I2C) {
+                printk("! %s: adresse I2C 0x%02x deja utilisee par %s, capteur ignore\n",
+                       p->name, p->i2c_addr, q->name);
+            } else {
+                printk("! %s: voie %s deja utilisee par %s, capteur ignore\n",
+                       p->name, sensor_bus_name(p->bus), q->name);
+            }
+        }
+    }
+}
+
+static int index_of(const struct sensor_profile *p)
+{
+    for (int i = 0; i < N_SENSORS; i++) {
+        if (sensors[i] == p) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int sensor_bus_check(int idx)
+{
+    if (idx < 0 || idx >= N_SENSORS) {
+        return -EINVAL;
+    }
+    return (conflict_with[idx] >= 0) ? -EADDRINUSE : 0;
+}
+
+/* -EADDRINUSE pour un capteur ignoré (voie déjà prise) : on ne parle pas
+ * sur le port d'un autre capteur. Un profil hors de sensors[] est accepté. */
+static int guard(const struct sensor_profile *p)
+{
+    int i = index_of(p);
+
+    return (i >= 0) ? sensor_bus_check(i) : 0;
+}
+
 static void port_put(struct uart_port *pt, const uint8_t *buf, size_t n)
 {
     k_spinlock_key_t key = k_spin_lock(&pt->lock);
@@ -151,24 +212,22 @@ int sensor_bus_init(void)
     bool need_bridge = false;
     int ret = 0;
 
+    find_conflicts();
+
     i2c_ok = device_is_ready(i2c_dev);
     if (!i2c_ok) {
         return -ENODEV;
     }
 
-    /* Vitesse de chaque port : celle du (premier) capteur qui l'utilise */
+    /* Vitesse de chaque port : celle du capteur qui l'utilise (un seul par port) */
     for (int i = 0; i < N_SENSORS; i++) {
         const struct sensor_profile *p = sensors[i];
 
-        if (p->bus == SENSOR_BUS_I2C) {
+        if (p->bus == SENSOR_BUS_I2C || conflict_with[i] >= 0) {
             continue;
         }
         struct uart_port *pt = &ports[p->bus];
 
-        if (pt->baud && pt->baud != p->baud) {
-            printk("! %s: port deja utilise a %u bauds\n", p->name, pt->baud);
-            continue;
-        }
         pt->baud = p->baud;
         need_bridge |= is_bridge(p->bus);
     }
@@ -366,6 +425,11 @@ int sensor_bus_i2c_query(const struct sensor_profile *p, const char *cmd,
 int sensor_bus_command(const struct sensor_profile *p, const char *cmd, char *resp,
                        size_t size, k_timeout_t timeout)
 {
+    int rc = guard(p);
+
+    if (rc) {
+        return rc;
+    }
     return (p->bus == SENSOR_BUS_I2C)
                ? sensor_bus_i2c_query(p, cmd, resp, size, timeout)
                : uart_query(p, cmd, resp, size, timeout);
@@ -386,6 +450,9 @@ int sensor_bus_uart_send_raw(const struct sensor_profile *p, const char *txt,
 {
     if (p->bus >= SENSOR_N_UART_PORTS) {
         return -EINVAL;
+    }
+    if (guard(p)) {
+        return -EADDRINUSE;
     }
     port_flush(&ports[p->bus]);
 
@@ -413,7 +480,8 @@ static void print_users(int bus)
 
     for (int i = 0; i < N_SENSORS; i++) {
         if (sensors[i]->bus == bus) {
-            printk("%s%d=%s", first ? "  <- " : ", ", i, sensors[i]->name);
+            printk("%s%d=%s%s", first ? "  <- " : ", ", i, sensors[i]->name,
+                   (conflict_with[i] >= 0) ? " (ignore : voie deja prise)" : "");
             first = false;
         }
     }
@@ -449,4 +517,23 @@ void sensor_bus_print_status(void)
         }
         print_users(i);
     }
+}
+
+const char *sensor_bus_name(enum sensor_bus bus)
+{
+    if (bus == SENSOR_BUS_I2C) {
+        return "I2C";
+    }
+    return (bus < SENSOR_N_UART_PORTS) ? port_name[bus] : "?";
+}
+
+int sensor_bus_state(enum sensor_bus bus)
+{
+    if (bus == SENSOR_BUS_I2C) {
+        return i2c_ok ? 0 : -ENODEV;
+    }
+    if (bus >= SENSOR_N_UART_PORTS) {
+        return -EINVAL;
+    }
+    return ports[bus].ready ? 0 : (ports[bus].err ? ports[bus].err : -ENODEV);
 }

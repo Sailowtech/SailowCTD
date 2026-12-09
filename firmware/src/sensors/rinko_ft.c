@@ -163,8 +163,17 @@ static int parse(const char *reply, float *out, size_t max)
 /* 6. PROFIL                                                          */
 /* ================================================================== */
 
+/* Grandeurs mesurées, dans l'ordre de parse() (commande "sensors") */
+static const struct sensor_field fields[OUT_COUNT] = {
+    { "Température", "°C" },
+    { "Oxygène dissous", "µmol/L" },
+};
+
 const struct sensor_profile rinko_ft_profile = {
     .name = "RINKO FT",
+    .description = "Oxygène dissous et température (JFE Advantech RINKO FT)",
+    .fields = fields,
+    .n_fields = OUT_COUNT,
     .bus = SENSOR_BUS_RS232,         /* connecteur RS232_OUTPUT1 (MAX3232) */
     .baud = 38400,
     .eol = "\r\n",

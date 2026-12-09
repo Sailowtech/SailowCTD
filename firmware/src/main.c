@@ -76,17 +76,63 @@ static void send_raw(const struct sensor_profile *sp, const char *txt)
 static void print_help(void)
 {
     printk("Commandes:\n"
-           "  start             lance une acquisition\n"
+           "  start [s]         lance une acquisition de s secondes (defaut %u, max %u)\n"
+           "  stop              arrete l'acquisition en cours\n"
            "  read              affiche les mesures enregistrees\n"
            "  reset             efface les mesures\n"
            "  cal               calibration guidee\n"
            "  status            etat de la carte SD et des bus capteurs\n"
+           "  sensors           capteurs branches : grandeurs, unites, frequence, voie\n"
            "  help              cette aide\n"
-           "  tx <n> <texte>    envoie un texte brut au capteur n :");
+           "  tx <n> <texte>    envoie un texte brut au capteur n :", ACQ_DEFAULT_S, ACQ_MAX_S);
     for (int i = 0; i < N_SENSORS; i++) {
         printk(" %d=%s", i, sensors[i]->name);
     }
     printk("\n");
+}
+
+/*
+ * "sensors" : description de chaque capteur de sensors[].
+ * Format "clé: valeur" (une info par ligne), lu aussi par ctd_interface.html.
+ */
+static void print_sensors(void)
+{
+    printk("--- capteurs: %d ---\n", N_SENSORS);
+    for (int i = 0; i < N_SENSORS; i++) {
+        const struct sensor_profile *p = sensors[i];
+        int st = sensor_bus_check(i);   /* voie déjà prise par un autre capteur ? */
+
+        if (st == 0) {
+            st = sensor_bus_state(p->bus);
+        }
+        uint32_t mhz = p->acq_period_ms ? 1000000u / p->acq_period_ms : 0;   /* milli-Hz */
+
+        printk("capteur %d: %s\n", i, p->name);
+        if (p->description) {
+            printk("  description: %s\n", p->description);
+        }
+        printk("  voie: %s\n", sensor_bus_name(p->bus));
+        if (p->bus == SENSOR_BUS_I2C) {
+            printk("  adresse: 0x%02x\n", p->i2c_addr);
+            printk("  delai_lecture_ms: %u\n", p->i2c_wait_ms);
+        } else {
+            printk("  vitesse: %u bauds\n", p->baud);
+        }
+        if (st == 0) {
+            printk("  etat: OK\n");
+        } else {
+            printk("  etat: ERREUR %d\n", st);
+        }
+        printk("  periode_ms: %u\n", p->acq_period_ms);
+        printk("  frequence: %u.%03u Hz\n", mhz / 1000, mhz % 1000);
+        printk("  timeout_ms: %u\n", p->acq_timeout_ms);
+        printk("  requete: %s\n", (p->acq_cmd && p->acq_cmd[0]) ? p->acq_cmd : "(ecoute seule)");
+        for (int f = 0; f < p->n_fields; f++) {
+            printk("  grandeur %d: %s|%s\n", f, p->fields[f].name, p->fields[f].unit);
+        }
+        printk("  calibration: %u etape(s)\n", p->cal_steps ? p->n_cal_steps : 0);
+    }
+    printk("--- fin capteurs ---\n");
 }
 
 static void print_status(void)
@@ -153,10 +199,19 @@ int main(void)
             ctd_storage_dump();
         } else if (strcmp(cmd, "status") == 0) {
             print_status();
+        } else if (strcmp(cmd, "sensors") == 0) {
+            print_sensors();
         } else if (strcmp(cmd, "help") == 0) {
             print_help();
-        } else if (strcmp(cmd, "start") == 0) {
-            acquisition_trigger();
+        } else if (strcmp(cmd, "start") == 0 || strncmp(cmd, "start ", 6) == 0) {
+            acquisition_command(cmd + 5);
+        } else if (strcmp(cmd, "stop") == 0) {
+            if (acquisition_running()) {
+                acquisition_stop();
+                printk("Arret demande\n");
+            } else {
+                printk("Aucune acquisition en cours\n");
+            }
         } else if (strcmp(cmd, "cal") == 0) {
             calibration_run();
         } else if (strcmp(cmd, "reset") == 0) {

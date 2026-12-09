@@ -48,4 +48,15 @@ int sensor_bus_uart_get_byte(const struct sensor_profile *p, uint8_t *b,
 /* Affiche l'état du bus I2C, du SC16IS752 et de chaque voie série (commande "status"). */
 void sensor_bus_print_status(void);
 
+/* 0 si le capteur sensors[idx] peut être utilisé, -EADDRINUSE si sa voie
+ * (port série ou adresse I2C) est déjà prise par un capteur placé avant lui
+ * dans sensors[]. Valable après sensor_bus_init(). */
+int sensor_bus_check(int idx);
+
+/* Nom de la voie ("RS232", "UART_A", "I2C"...). */
+const char *sensor_bus_name(enum sensor_bus bus);
+
+/* 0 si la voie est prête, sinon son erreur d'initialisation. */
+int sensor_bus_state(enum sensor_bus bus);
+
 #endif /* SENSOR_BUS_H */
