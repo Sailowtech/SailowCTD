@@ -24,6 +24,9 @@ static void adv_start(void)
 {
     int rc = bt_le_adv_start(BT_LE_ADV_CONN_FAST_1, ad, ARRAY_SIZE(ad), NULL, 0);
 
+    if (rc == -EALREADY) {
+        return;                       /* déjà en annonce */
+    }
     if (rc) {
         printk("BLE adv erreur %d\n", rc);
     } else {
@@ -39,12 +42,21 @@ static void on_connected(struct bt_conn *c, uint8_t err)
 static void on_disconnected(struct bt_conn *c, uint8_t reason)
 {
     printk("BLE: deconnecte (raison %u)\n", reason);
-    adv_start();   /* redevient visible */
+    /* Pas d'annonce ici : la connexion n'est pas encore libérée
+     * (bt_le_adv_start renverrait -ENOMEM). Voir on_recycled(). */
+}
+
+/* Appelé quand l'objet connexion est libéré (après une déconnexion ou une
+ * connexion ratée) : on peut redevenir visible. */
+static void on_recycled(void)
+{
+    adv_start();
 }
 
 BT_CONN_CB_DEFINE(conn_cb) = {
     .connected    = on_connected,
     .disconnected = on_disconnected,
+    .recycled     = on_recycled,
 };
 
 /* ------------------------------------------------------------------ */

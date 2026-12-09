@@ -1,28 +1,92 @@
 #include "sensor_bus.h"
+#include "sc16is752.h"
 
 #include <zephyr/device.h>
 #include <zephyr/drivers/uart.h>
 #include <zephyr/drivers/i2c.h>
 #include <zephyr/sys/ring_buffer.h>
+#include <zephyr/sys/printk.h>
 #include <string.h>
 #include <errno.h>
 
-static const struct device *uart_dev = DEVICE_DT_GET(DT_ALIAS(sensor_uart1));
-static const struct device *i2c_dev  = DEVICE_DT_GET(DT_ALIAS(sensor_i2c));
+static const struct device *i2c_dev = DEVICE_DT_GET(DT_ALIAS(sensor_i2c));
 
-/* ------------------------------------------------------------------ */
-/* UART : réception par IRQ -> ring buffer                             */
-/* ------------------------------------------------------------------ */
+/* UART natifs du nRF, par voie (NULL = voie via le SC16IS752 ou absente) */
+static const struct device *const native_dev[SENSOR_N_UART_PORTS] = {
+    [SENSOR_BUS_RS232] = DEVICE_DT_GET(DT_ALIAS(sensor_rs232)),
+#if DT_NODE_EXISTS(DT_ALIAS(sensor_gpio_uart))
+    [SENSOR_BUS_GPIO_UART] = DEVICE_DT_GET(DT_ALIAS(sensor_gpio_uart)),
+#endif
+};
 
-RING_BUF_DECLARE(rx_ring, 1024);
-K_SEM_DEFINE(rx_sem, 0, 1);   /* signale l'arrivée d'octets */
+static const char *const port_name[SENSOR_N_UART_PORTS] = {
+    [SENSOR_BUS_RS232] = "RS232",
+    [SENSOR_BUS_UART_A] = "UART_A",
+    [SENSOR_BUS_UART_B] = "UART_B",
+    [SENSOR_BUS_GPIO_UART] = "GPIO_UART",
+};
 
-static void uart_cb(const struct device *dev, void *user_data)
+static inline bool is_bridge(int bus)
 {
-    uint8_t buf[32];
-    bool got = false;
+    return bus == SENSOR_BUS_UART_A || bus == SENSOR_BUS_UART_B;
+}
 
-    ARG_UNUSED(user_data);
+/* ------------------------------------------------------------------ */
+/* Ports série : RS232 et GPIO_UART (UART du nRF), UART_A et UART_B    */
+/* (SC16IS752).                                                        */
+/* Chaque port a son ring buffer de réception.                         */
+/* ------------------------------------------------------------------ */
+
+#define RX_RING_SIZE    512
+#define BRIDGE_POLL_MS  5      /* FIFO 64 o : pleine en ~11 ms à 57600 bauds */
+#define TX_TIMEOUT_MS   200
+
+struct uart_port {
+    struct ring_buf ring;
+    uint8_t ring_buf[RX_RING_SIZE];
+    struct k_sem rx_sem;        /* signale l'arrivée d'octets */
+    struct k_spinlock lock;     /* producteur (IRQ / scrutation) vs reset */
+    uint32_t baud;              /* 0 = port inutilisé */
+    bool ready;
+    int err;                    /* erreur d'initialisation (commande status) */
+};
+
+static struct uart_port ports[SENSOR_N_UART_PORTS];
+static int bridge_err = 1;      /* 1 = pont non utilisé, 0 = OK, < 0 = erreur */
+static bool i2c_ok;
+
+static void port_put(struct uart_port *pt, const uint8_t *buf, size_t n)
+{
+    k_spinlock_key_t key = k_spin_lock(&pt->lock);
+
+    ring_buf_put(&pt->ring, buf, n);   /* octets perdus si le buffer est plein */
+    k_spin_unlock(&pt->lock, key);
+    k_sem_give(&pt->rx_sem);
+}
+
+static void port_flush(struct uart_port *pt)
+{
+    k_spinlock_key_t key = k_spin_lock(&pt->lock);
+
+    ring_buf_reset(&pt->ring);
+    k_spin_unlock(&pt->lock, key);
+    k_sem_reset(&pt->rx_sem);
+}
+
+static int port_get(struct uart_port *pt, uint8_t *b)
+{
+    k_spinlock_key_t key = k_spin_lock(&pt->lock);
+    int n = ring_buf_get(&pt->ring, b, 1);
+
+    k_spin_unlock(&pt->lock, key);
+    return n;
+}
+
+/* UART natif : réception par IRQ */
+static void native_cb(const struct device *dev, void *user_data)
+{
+    struct uart_port *pt = user_data;
+    uint8_t buf[32];
 
     if (!uart_irq_update(dev)) {
         return;
@@ -33,29 +97,145 @@ static void uart_cb(const struct device *dev, void *user_data)
         if (n <= 0) {
             break;
         }
-        ring_buf_put(&rx_ring, buf, n);   /* octets perdus si le buffer est plein */
-        got = true;
+        port_put(pt, buf, n);
     }
-    if (got) {
-        k_sem_give(&rx_sem);
+}
+
+/* UART_A / UART_B : IRQ du SC16IS752 non câblée -> scrutation */
+static void bridge_poll_thread(void *a, void *b, void *c)
+{
+    ARG_UNUSED(a); ARG_UNUSED(b); ARG_UNUSED(c);
+    uint8_t buf[64];
+
+    while (1) {
+        for (int i = SENSOR_BUS_UART_A; i <= SENSOR_BUS_UART_B; i++) {
+            struct uart_port *pt = &ports[i];
+
+            if (!pt->ready) {
+                continue;
+            }
+            int n = sc16is752_read(i - SENSOR_BUS_UART_A, buf, sizeof(buf));
+
+            if (n > 0) {
+                port_put(pt, buf, n);
+            }
+        }
+        k_msleep(BRIDGE_POLL_MS);
     }
+}
+
+K_THREAD_DEFINE(bridge_tid, 1024, bridge_poll_thread, NULL, NULL, NULL, 4, 0, SYS_FOREVER_MS);
+
+static int native_init(const struct device *dev, struct uart_port *pt)
+{
+    struct uart_config cfg;
+
+    if (dev == NULL || !device_is_ready(dev)) {
+        return -ENODEV;
+    }
+    if (uart_config_get(dev, &cfg) == 0 && cfg.baudrate != pt->baud) {
+        cfg.baudrate = pt->baud;
+        int rc = uart_configure(dev, &cfg);
+
+        if (rc) {
+            return rc;
+        }
+    }
+    uart_irq_callback_user_data_set(dev, native_cb, pt);
+    uart_irq_rx_enable(dev);
+    return 0;
 }
 
 int sensor_bus_init(void)
 {
-    if (!device_is_ready(uart_dev) || !device_is_ready(i2c_dev)) {
+    bool need_bridge = false;
+    int ret = 0;
+
+    i2c_ok = device_is_ready(i2c_dev);
+    if (!i2c_ok) {
         return -ENODEV;
     }
-    uart_irq_callback_user_data_set(uart_dev, uart_cb, NULL);
-    uart_irq_rx_enable(uart_dev);
-    return 0;
+
+    /* Vitesse de chaque port : celle du (premier) capteur qui l'utilise */
+    for (int i = 0; i < N_SENSORS; i++) {
+        const struct sensor_profile *p = sensors[i];
+
+        if (p->bus == SENSOR_BUS_I2C) {
+            continue;
+        }
+        struct uart_port *pt = &ports[p->bus];
+
+        if (pt->baud && pt->baud != p->baud) {
+            printk("! %s: port deja utilise a %u bauds\n", p->name, pt->baud);
+            continue;
+        }
+        pt->baud = p->baud;
+        need_bridge |= is_bridge(p->bus);
+    }
+
+    for (int i = 0; i < SENSOR_N_UART_PORTS; i++) {
+        ring_buf_init(&ports[i].ring, sizeof(ports[i].ring_buf), ports[i].ring_buf);
+        k_sem_init(&ports[i].rx_sem, 0, 1);
+    }
+
+    for (int i = 0; i < SENSOR_N_UART_PORTS; i++) {
+        if (!ports[i].baud || is_bridge(i)) {
+            continue;
+        }
+        int rc = native_init(native_dev[i], &ports[i]);
+
+        ports[i].ready = (rc == 0);
+        ports[i].err = rc;
+        if (rc) {
+            printk("! %s: erreur %d\n", port_name[i], rc);
+            ret = rc;
+        }
+    }
+
+    if (need_bridge) {
+        bool any_ready = false;
+
+        bridge_err = sc16is752_init();
+        for (int i = SENSOR_BUS_UART_A; i <= SENSOR_BUS_UART_B; i++) {
+            if (!ports[i].baud) {
+                continue;
+            }
+            ports[i].err = bridge_err ? bridge_err
+                                      : sc16is752_configure(i - SENSOR_BUS_UART_A,
+                                                            ports[i].baud);
+            ports[i].ready = (ports[i].err == 0);
+            any_ready |= ports[i].ready;
+            if (ports[i].err) {
+                printk("! SC16IS752 %s: erreur %d\n", port_name[i], ports[i].err);
+                ret = ports[i].err;
+            }
+        }
+        if (any_ready) {
+            k_thread_start(bridge_tid);
+        }
+    }
+    return ret;
+}
+
+static int port_send(enum sensor_bus bus, const uint8_t *buf, size_t n)
+{
+    if (bus >= SENSOR_N_UART_PORTS || !ports[bus].ready) {
+        return -ENODEV;
+    }
+    if (!is_bridge(bus)) {
+        for (size_t i = 0; i < n; i++) {
+            uart_poll_out(native_dev[bus], buf[i]);
+        }
+        return 0;
+    }
+    return sc16is752_write(bus - SENSOR_BUS_UART_A, buf, n, K_MSEC(TX_TIMEOUT_MS));
 }
 
 /* Un octet reçu, -ETIMEDOUT si rien avant 'end' */
-static int uart_get_byte(uint8_t *b, k_timepoint_t end)
+static int uart_get_byte(struct uart_port *pt, uint8_t *b, k_timepoint_t end)
 {
-    while (ring_buf_get(&rx_ring, b, 1) == 0) {
-        if (k_sem_take(&rx_sem, sys_timepoint_timeout(end)) != 0) {
+    while (port_get(pt, b) == 0) {
+        if (k_sem_take(&pt->rx_sem, sys_timepoint_timeout(end)) != 0) {
             return -ETIMEDOUT;
         }
     }
@@ -66,29 +246,41 @@ static int uart_query(const struct sensor_profile *p, const char *cmd, char *res
                       size_t size, k_timeout_t timeout)
 {
     k_timepoint_t end = sys_timepoint_calc(timeout);
+    struct uart_port *pt = &ports[p->bus];
     char frame[SENSOR_LINE_MAX];
     size_t n;
 
-    /* Requête : fournie par le capteur (checksum...) ou "cmd" + eol */
+    if (!pt->ready) {
+        return -ENODEV;
+    }
+
+    /* Requête : fournie par le capteur (checksum...) ou "cmd" + eol.
+     * cmd vide = écoute seule (rien n'est envoyé). */
     if (p->build_request) {
         n = p->build_request(cmd, frame, sizeof(frame));
+        if (n == 0) {
+            return -EMSGSIZE;
+        }
+    } else if (cmd[0] == '\0') {
+        n = 0;
     } else {
         size_t c = strlen(cmd), e = strlen(p->eol);
 
-        n = (c + e <= sizeof(frame)) ? c + e : 0;
-        if (n) {
-            memcpy(frame, cmd, c);
-            memcpy(frame + c, p->eol, e);
+        if (c + e > sizeof(frame)) {
+            return -EMSGSIZE;
         }
-    }
-    if (n == 0) {
-        return -EMSGSIZE;
+        memcpy(frame, cmd, c);
+        memcpy(frame + c, p->eol, e);
+        n = c + e;
     }
 
-    ring_buf_reset(&rx_ring);
-    k_sem_reset(&rx_sem);
-    for (size_t i = 0; i < n; i++) {
-        uart_poll_out(uart_dev, frame[i]);
+    port_flush(pt);
+    if (n) {
+        int rc = port_send(p->bus, (const uint8_t *)frame, n);
+
+        if (rc) {
+            return rc;
+        }
     }
 
     /* Réponse : jusqu'au dernier caractère de eol ; \r et \n ignorés */
@@ -99,7 +291,7 @@ static int uart_query(const struct sensor_profile *p, const char *cmd, char *res
     while (1) {
         uint8_t b;
 
-        if (uart_get_byte(&b, end) != 0) {
+        if (uart_get_byte(pt, &b, end) != 0) {
             return -ETIMEDOUT;
         }
         if (b == (uint8_t)end_ch) {
@@ -189,19 +381,72 @@ int sensor_bus_query(const struct sensor_profile *p, char *resp, size_t size,
 /* Accès brut UART (commande "tx" de main.c)                           */
 /* ------------------------------------------------------------------ */
 
-void sensor_bus_uart_send_raw(const char *txt, const char *eol)
+int sensor_bus_uart_send_raw(const struct sensor_profile *p, const char *txt,
+                             const char *eol)
 {
-    ring_buf_reset(&rx_ring);
-    k_sem_reset(&rx_sem);
-    for (const char *s = txt; *s; s++) {
-        uart_poll_out(uart_dev, *s);
+    if (p->bus >= SENSOR_N_UART_PORTS) {
+        return -EINVAL;
     }
-    for (const char *s = eol; *s; s++) {
-        uart_poll_out(uart_dev, *s);
-    }
+    port_flush(&ports[p->bus]);
+
+    int rc = port_send(p->bus, (const uint8_t *)txt, strlen(txt));
+
+    return rc ? rc : port_send(p->bus, (const uint8_t *)eol, strlen(eol));
 }
 
-int sensor_bus_uart_get_byte(uint8_t *b, k_timeout_t timeout)
+int sensor_bus_uart_get_byte(const struct sensor_profile *p, uint8_t *b,
+                             k_timeout_t timeout)
 {
-    return uart_get_byte(b, sys_timepoint_calc(timeout));
+    if (p->bus >= SENSOR_N_UART_PORTS) {
+        return -EINVAL;
+    }
+    return uart_get_byte(&ports[p->bus], b, sys_timepoint_calc(timeout));
+}
+
+/* ------------------------------------------------------------------ */
+/* État (commande "status" de main.c)                                  */
+/* ------------------------------------------------------------------ */
+
+static void print_users(int bus)
+{
+    bool first = true;
+
+    for (int i = 0; i < N_SENSORS; i++) {
+        if (sensors[i]->bus == bus) {
+            printk("%s%d=%s", first ? "  <- " : ", ", i, sensors[i]->name);
+            first = false;
+        }
+    }
+    printk("\n");
+}
+
+void sensor_bus_print_status(void)
+{
+    printk("Bus I2C        : %s", i2c_ok ? "OK" : "ABSENT");
+    print_users(SENSOR_BUS_I2C);
+
+    printk("SC16IS752      : ");
+    if (bridge_err > 0) {
+        printk("non utilise\n");
+    } else if (bridge_err == 0) {
+        printk("OK\n");
+    } else {
+        printk("ERREUR %d (absent ? jumpers I2C ?)\n", bridge_err);
+    }
+
+    for (int i = 0; i < SENSOR_N_UART_PORTS; i++) {
+        struct uart_port *pt = &ports[i];
+
+        printk("%-15s: ", port_name[i]);
+        if (!pt->baud) {
+            printk("non utilise\n");
+            continue;
+        }
+        if (pt->ready) {
+            printk("OK, %u bauds", pt->baud);
+        } else {
+            printk("ERREUR %d", pt->err);
+        }
+        print_users(i);
+    }
 }

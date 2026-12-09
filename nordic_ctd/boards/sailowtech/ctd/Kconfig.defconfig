@@ -1,0 +1,12 @@
+# Sonde CTD : réglages par défaut de la carte
+
+if BOARD_CTD
+
+config HW_STACK_PROTECTION
+	default ARCH_HAS_STACK_PROTECTION
+
+# Pas de convertisseur USB-UART sur le PCB : la console passe par
+# l'USB-C du module (CDC ACM), initialisée au démarrage.
+source "boards/common/usb/Kconfig.cdc_acm_serial.defconfig"
+
+endif # BOARD_CTD

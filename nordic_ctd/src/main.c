@@ -1,4 +1,6 @@
 #include <zephyr/kernel.h>
+#include <zephyr/device.h>
+#include <zephyr/drivers/uart.h>
 #include <zephyr/console/console.h>
 #include <zephyr/sys/printk.h>
 
@@ -40,9 +42,15 @@ static void send_raw(const struct sensor_profile *sp, const char *txt)
             return;
         }
         frame[n] = '\0';
-        sensor_bus_uart_send_raw(frame, "");
+        if (sensor_bus_uart_send_raw(sp, frame, "") != 0) {
+            printk("<< port indisponible\n");
+            return;
+        }
     } else {
-        sensor_bus_uart_send_raw(txt, sp->eol);
+        if (sensor_bus_uart_send_raw(sp, txt, sp->eol) != 0) {
+            printk("<< port indisponible\n");
+            return;
+        }
     }
 
     k_timepoint_t end = sys_timepoint_calc(K_MSEC(RAW_WAIT_MS));
@@ -50,7 +58,7 @@ static void send_raw(const struct sensor_profile *sp, const char *txt)
     bool got = false;
 
     printk("<< ");
-    while (sensor_bus_uart_get_byte(&b, sys_timepoint_timeout(end)) == 0) {
+    while (sensor_bus_uart_get_byte(sp, &b, sys_timepoint_timeout(end)) == 0) {
         got = true;
         if (b == '\r') {
             printk("\n   ");
@@ -65,6 +73,65 @@ static void send_raw(const struct sensor_profile *sp, const char *txt)
     printk(got ? "\n" : "(rien recu)\n");
 }
 
+static void print_help(void)
+{
+    printk("Commandes:\n"
+           "  start             lance une acquisition\n"
+           "  read              affiche les mesures enregistrees\n"
+           "  reset             efface les mesures\n"
+           "  cal               calibration guidee\n"
+           "  status            etat de la carte SD et des bus capteurs\n"
+           "  help              cette aide\n"
+           "  tx <n> <texte>    envoie un texte brut au capteur n :");
+    for (int i = 0; i < N_SENSORS; i++) {
+        printk(" %d=%s", i, sensors[i]->name);
+    }
+    printk("\n");
+}
+
+static void print_status(void)
+{
+    ctd_storage_print_status();
+    sensor_bus_print_status();
+}
+
+/*
+ * Console USB (CDC ACM) : les messages du démarrage partent avant que le
+ * terminal soit ouvert et sont perdus. On surveille DTR (activé par le
+ * terminal à l'ouverture du port) pour réafficher l'accueil à chaque
+ * connexion. Ne bloque jamais : la carte démarre aussi sans USB.
+ */
+#define DTR_POLL_MS  200
+
+static void dtr_thread(void *a, void *b, void *c)
+{
+    ARG_UNUSED(a); ARG_UNUSED(b); ARG_UNUSED(c);
+
+#if DT_HAS_CHOSEN(zephyr_console) && defined(CONFIG_UART_LINE_CTRL)
+    const struct device *con = DEVICE_DT_GET(DT_CHOSEN(zephyr_console));
+    uint32_t prev = 0;
+
+    while (1) {
+        uint32_t dtr = 0;
+
+        if (uart_line_ctrl_get(con, UART_LINE_CTRL_DTR, &dtr) != 0) {
+            return;                     /* console sans DTR : rien à faire */
+        }
+        if (dtr && !prev) {
+            k_msleep(300);              /* laisse le terminal finir d'ouvrir le port */
+            printk("\n=== Sonde CTD ===\n");
+            print_status();
+            print_help();
+            printk("> ");
+        }
+        prev = dtr;
+        k_msleep(DTR_POLL_MS);
+    }
+#endif
+}
+
+K_THREAD_DEFINE(dtr_tid, 1024, dtr_thread, NULL, NULL, NULL, 7, 0, SYS_FOREVER_MS);
+
 int main(void)
 {
     char cmd[64];
@@ -74,7 +141,8 @@ int main(void)
 
     acquisition_start();   /* initialise aussi le bus capteurs (UART + I2C) */
     ble_start();
-    printk("Commandes: start, reset, read, cal, tx <0|1> <texte>  (0=RINKO, 1=EZO)\n");
+    print_help();
+    k_thread_start(dtr_tid);   /* réaffiche l'accueil à l'ouverture du terminal */
 
     while (1) {
         printk("> ");
@@ -83,6 +151,10 @@ int main(void)
         }
         if (strcmp(cmd, "read") == 0) {
             ctd_storage_dump();
+        } else if (strcmp(cmd, "status") == 0) {
+            print_status();
+        } else if (strcmp(cmd, "help") == 0) {
+            print_help();
         } else if (strcmp(cmd, "start") == 0) {
             acquisition_trigger();
         } else if (strcmp(cmd, "cal") == 0) {
@@ -102,7 +174,7 @@ int main(void)
                 send_raw(sensors[i], e + 1);
             }
         } else {
-            printk("Commande inconnue\n");
+            printk("Commande inconnue (help = liste des commandes)\n");
         }
     }
 }

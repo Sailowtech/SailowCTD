@@ -1,16 +1,17 @@
 /*
- * ctd_storage.h - Stockage append-only minimal sur flash (sans thread)
- * Test : ctd_storage_write() depuis main, ctd_storage_dump() pour relire sur le PC (UART/VCOM).
+ * ctd_storage.h - Stockage append-only minimal sur carte microSD (sans thread)
+ * Fichier binaire CTD_STORAGE_FILE : une suite de struct ctd_rec (16 octets).
+ * Test : ctd_storage_write() depuis main, ctd_storage_dump() pour relire sur le PC.
  */
 #ifndef CTD_STORAGE_H_
 #define CTD_STORAGE_H_
 
 #include <stdbool.h>
 #include <stdint.h>
-#include <zephyr/storage/flash_map.h>
 
-/* Label devicetree de la partition (voir overlay) */
-#define CTD_STORAGE_PART_ID  FIXED_PARTITION_ID(ctd_storage)
+/* Point de montage (disk-name "SD" du devicetree) et fichier de mesures */
+#define CTD_STORAGE_MOUNT    "/SD:"
+#define CTD_STORAGE_FILE     CTD_STORAGE_MOUNT "/CTD.BIN"
 
 #define CTD_MAGIC            0x4354u /* "CT" */
 
@@ -21,20 +22,20 @@
 
 /* Un enregistrement : 16 octets */
 struct ctd_rec {
-	uint16_t magic;   /* 0xFFFF + sensor 0xFFFF = emplacement vide */
+	uint16_t magic;   /* CTD_MAGIC */
 	uint16_t id;      /* CTD_ID(capteur, champ) */
 	uint32_t t_ms;    /* timestamp */
 	int32_t  value;   /* la valeur a stocker */
-	uint32_t crc;     /* CRC32 de magic + t_ms + value */
+	uint32_t crc;     /* CRC32 de magic + id + t_ms + value */
 };
 
-/** Ouvre la partition. erase_all = true : efface tout (long, une seule fois). */
+/** Monte la carte et ouvre le fichier. erase_all = true : vide le fichier. */
 int ctd_storage_init(bool erase_all);
 
-/** Ajoute une valeur a la suite. 0 si OK, -ENOSPC si plein. */
+/** Ajoute une valeur a la suite. 0 si OK, -ENOSPC si carte pleine, -ENODEV sans carte. */
 int ctd_storage_write(uint16_t id, uint32_t t_ms, int32_t value);
 
-/** Lit l'enregistrement idx. 0 OK, -ENODATA vide, -EBADMSG CRC invalide. */
+/** Lit l'enregistrement idx. 0 OK, -ENODATA au-dela de la fin, -EBADMSG CRC invalide. */
 int ctd_storage_read(uint32_t idx, struct ctd_rec *out);
 
 /** Nombre d'enregistrements ecrits. */
@@ -43,7 +44,10 @@ uint32_t ctd_storage_count(void);
 /** Affiche tous les enregistrements sur la console (printk). */
 void ctd_storage_dump(void);
 
-/** Efface toute la partition. 0 si OK. */
+/** Vide le fichier de mesures. 0 si OK. */
 int ctd_storage_erase(void);
+
+/** Affiche l'etat de la carte SD (commande "status"). */
+void ctd_storage_print_status(void);
 
 #endif /* CTD_STORAGE_H_ */

@@ -47,8 +47,12 @@ static void acq_thread(void *a, void *b, void *c)
                 if (n > 0) {
                     printk("%s:", p->name);
                     for (int f = 0; f < n; f++) {
-                        printk(" %d.%03d", (int)vals[f],
-                               (int)lroundf(fabsf(vals[f] - (int)vals[f]) * 1000.0f));
+                        /* en milli-unités : garde le signe entre -1 et 0
+                         * (-0.5 -> "-0.500") et arrondit sans "1.1000" */
+                        int32_t milli = (int32_t)lroundf(vals[f] * 1000.0f);
+                        uint32_t a = (milli < 0) ? -(uint32_t)milli : (uint32_t)milli;
+
+                        printk(" %s%u.%03u", (milli < 0) ? "-" : "", a / 1000, a % 1000);
                     }
                     printk("\n");
                 }
@@ -98,15 +102,15 @@ static void store_thread(void *a, void *b, void *c)
 
 K_THREAD_DEFINE(acq0_tid,  2048, acq_thread,   (void *)0, NULL, NULL, 5, 0, SYS_FOREVER_MS);
 K_THREAD_DEFINE(acq1_tid,  2048, acq_thread,   (void *)1, NULL, NULL, 5, 0, SYS_FOREVER_MS);
-K_THREAD_DEFINE(store_tid, 1536, store_thread, NULL, NULL, NULL, 6, 0, SYS_FOREVER_MS);
+K_THREAD_DEFINE(store_tid, 3072, store_thread, NULL, NULL, NULL, 6, 0, SYS_FOREVER_MS);
 
 void acquisition_start(void)
 {
     int rc = sensor_bus_init();
 
     if (rc) {
+        /* on continue : les capteurs sur les ports qui marchent sont acquis */
         printk("! bus capteurs: erreur %d\n", rc);
-        return;
     }
     for (int i = 0; i < N_SENSORS; i++) {
         k_sem_init(&start_sem[i], 0, 1);

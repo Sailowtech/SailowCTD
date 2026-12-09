@@ -165,7 +165,8 @@ static int parse(const char *reply, float *out, size_t max)
 
 const struct sensor_profile rinko_ft_profile = {
     .name = "RINKO FT",
-    .bus = SENSOR_BUS_UART,
+    .bus = SENSOR_BUS_RS232,         /* connecteur RS232_OUTPUT1 (MAX3232) */
+    .baud = 38400,
     .eol = "\r\n",
     .acq_cmd = "stdo",
     .acq_period_ms = 1000,           /* le capteur mesure ~1 fois par seconde */

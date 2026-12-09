@@ -6,10 +6,23 @@
 
 #define SENSOR_LINE_MAX 96   /* taille max d'une trame (requête ou réponse) */
 
+/*
+ * Où est branché le capteur sur le PCB :
+ *   RS232   : connecteur RS232_OUTPUT1 (UART du nRF -> MAX3232)
+ *   UART_A  : connecteur CONN_UART1, TXA/RXA (pont SC16IS752, niveaux 3,3 V)
+ *   UART_B  : connecteur CONN_UART1, TXB/RXB (pont SC16IS752, niveaux 3,3 V)
+ *   GPIO_UART : connecteur GPIO, GPIO_1 = TX, GPIO_2 = RX (UART natif, 3,3 V,
+ *             défini dans boards/ctd.overlay)
+ *   I2C     : bus I2C (connecteur CONN_SC16IS752 : SCL, SDA, 3,3 V, GND)
+ */
 enum sensor_bus {
-    SENSOR_BUS_UART = 0,   /* défaut */
+    SENSOR_BUS_RS232 = 0,
+    SENSOR_BUS_UART_A,
+    SENSOR_BUS_UART_B,
+    SENSOR_BUS_GPIO_UART,
     SENSOR_BUS_I2C,
 };
+#define SENSOR_N_UART_PORTS 4   /* RS232, UART_A, UART_B, GPIO_UART */
 
 /*
  * Étapes de calibration, décrites dans sensors/<capteur>.c (voir ezo.c).
@@ -45,6 +58,7 @@ struct sensor_profile {
     enum sensor_bus bus;
     uint16_t i2c_addr;          /* I2C : adresse 7 bits */
     uint32_t i2c_wait_ms;       /* I2C : délai avant lecture */
+    uint32_t baud;              /* UART : vitesse (8N1) */
     const char *eol;            /* UART : fin de ligne de la réponse ("\r\n", "\r", "\n") */
     const char *acq_cmd;        /* commande envoyée à chaque mesure */
     uint32_t acq_period_ms;
@@ -66,6 +80,8 @@ struct sensor_profile {
 
 extern const struct sensor_profile rinko_ft_profile;
 extern const struct sensor_profile ezo_ec_profile;
+extern const struct sensor_profile ezo_ec_uart_profile;
+extern const struct sensor_profile trilux_profile;
 
 /*
  * Table des capteurs acquis par "start".
@@ -76,7 +92,7 @@ extern const struct sensor_profile ezo_ec_profile;
 #define N_SENSORS 2
 static const struct sensor_profile *const sensors[N_SENSORS] = {
     [0] = &rinko_ft_profile,   /* UART */
-    [1] = &ezo_ec_profile,     /* I2C  */
+    [1] = &ezo_ec_uart_profile, /* UART_A ; version I2C : &ezo_ec_profile */
 };
 
 #endif /* SENSOR_PROFILE_H */

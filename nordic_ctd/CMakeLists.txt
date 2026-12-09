@@ -10,11 +10,13 @@ src/protocols/calibration.c
 src/acquisition.c
 
 src/protocols/sensor_bus.c
+src/protocols/sc16is752.c
 
 src/storage/ctd_storage.c
 
 src/sensors/rinko_ft.c
 src/sensors/ezo.c
+src/sensors/ezo_uart.c
 src/sensors/trilux.c
 
 )

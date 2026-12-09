@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sonde CTD</title>
+<!--
+  Interface de la sonde CTD par USB (Web Serial).
+  Ouvrir ce fichier dans Chrome ou Edge (Firefox et Safari n'ont pas Web Serial).
+  Rien à installer : la page parle directement au port COM de la carte.
+-->
+<style>
+  :root {
+    color-scheme: light;
+    --bg:             #f5f5f4;
+    --surface-1:      #ffffff;
+    --surface-2:      #fafafa;
+    --border:         rgba(11, 11, 11, 0.10);
+    --grid:           #e7e7e7;
+    --text-primary:   #191919;
+    --text-secondary: #666666;
+    --accent:         #257de0;
+    --accent-wash:    rgba(37, 125, 224, 0.10);
+    --series-1:       #257de0;
+    --good:           #0aac23;
+    --good-text:      #006c10;
+    --warning:        #fbb315;
+    --critical:       #dc3c3d;
+    --idle:           #9c9c9c;
+    --console-bg:     #1d1d1f;
+    --console-text:   #e6e6e6;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg:             #111111;
+      --surface-1:      #191919;
+      --surface-2:      #202020;
+      --border:         rgba(255, 255, 255, 0.10);
+      --grid:           #303030;
+      --text-primary:   #efefef;
+      --text-secondary: #9c9c9c;
+      --accent:         #338ced;
+      --accent-wash:    rgba(51, 140, 237, 0.16);
+      --series-1:       #338ced;
+      --good-text:      #53c556;
+      --console-bg:     #0c0c0c;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text-primary);
+  }
+
+  header {
+    display: flex; align-items: center; gap: 16px;
+    padding: 12px 20px;
+    background: var(--surface-1);
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 5;
+  }
+  header h1 { font-size: 17px; margin: 0; font-weight: 650; }
+  .conn { display: flex; align-items: center; gap: 8px; color: var(--text-secondary); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--idle); }
+  .dot.on { background: var(--good); }
+  .dot.wait { background: var(--warning); }
+  header .spacer { flex: 1; }
+
+  button {
+    font: inherit; font-weight: 550;
+    padding: 7px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-1);
+    color: var(--text-primary);
+    cursor: pointer;
+  }
+  button:hover:not(:disabled) { background: var(--accent-wash); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--accent); }
+  button.danger { color: var(--critical); }
+
+  input, select {
+    font: inherit;
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-1);
+    color: var(--text-primary);
+    min-width: 0;
+  }
+
+  main {
+    display: grid;
+    grid-template-columns: 340px 1fr;
+    gap: 16px;
+    padding: 16px 20px 24px;
+    max-width: 1500px;
+    margin: 0 auto;
+  }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+  .card {
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+  }
+  .card h2 {
+    font-size: 13px; font-weight: 650;
+    text-transform: uppercase; letter-spacing: .04em;
+    color: var(--text-secondary);
+    margin: 0 0 10px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card h2 .right { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 500; }
+  .hint { color: var(--text-secondary); font-size: 12.5px; margin: 6px 0 0; }
+
+  /* État */
+  .status-row { display: grid; grid-template-columns: 18px 92px 1fr; gap: 6px; padding: 5px 0; align-items: start; }
+  .status-row + .status-row { border-top: 1px solid var(--grid); }
+  .status-row .ic { font-weight: 700; text-align: center; }
+  .status-row .k { font-weight: 600; }
+  .status-row .v { color: var(--text-secondary); word-break: break-word; }
+  .st-ok .ic { color: var(--good); }
+  .st-err .ic { color: var(--critical); }
+  .st-err .v { color: var(--critical); }
+  .st-idle .ic { color: var(--idle); }
+  .status-empty { color: var(--text-secondary); }
+
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+  .row { display: flex; gap: 8px; }
+  .row input { flex: 1; }
+
+  .prompt {
+    margin-top: 10px; padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--accent-wash);
+    display: none;
+  }
+  .prompt.show { display: block; }
+  .prompt p { margin: 0 0 8px; }
+
+  /* Mesures */
+  .sensor + .sensor { margin-top: 14px; }
+  .sensor-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+  .sensor-head h3 { margin: 0; font-size: 15px; }
+  .sensor-head .meta { color: var(--text-secondary); font-size: 12.5px; }
+  .sensor-head .meta.err { color: var(--critical); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+  .tile {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px 8px;
+    background: var(--surface-2);
+    position: relative;
+  }
+  .tile .label { color: var(--text-secondary); font-size: 12.5px; }
+  .tile .value { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; margin: 2px 0 2px; }
+  .tile .value small { font-size: 13px; font-weight: 500; color: var(--text-secondary); margin-left: 4px; }
+  .tile .range { color: var(--text-secondary); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .spark { display: block; width: 100%; height: 42px; margin-top: 4px; cursor: crosshair; }
+  .spark .line { fill: none; stroke: var(--series-1); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .spark .base { stroke: var(--grid); stroke-width: 1; }
+  .spark .cross { stroke: var(--text-secondary); stroke-width: 1; stroke-dasharray: 2 2; }
+  .spark .pt { fill: var(--series-1); stroke: var(--surface-2); stroke-width: 2; }
+  .tip {
+    position: absolute; pointer-events: none;
+    background: var(--text-primary); color: var(--surface-1);
+    font-size: 12px; padding: 3px 7px; border-radius: 6px;
+    white-space: nowrap; transform: translate(-50%, -100%);
+    display: none; font-variant-numeric: tabular-nums;
+  }
+  .empty { color: var(--text-secondary); padding: 6px 0; }
+
+  /* Enregistrements */
+  .table-wrap { max-height: 260px; overflow: auto; border: 1px solid var(--grid); border-radius: 8px; margin-top: 10px; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 13px; }
+  th, td { padding: 5px 10px; text-align: left; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  th { position: sticky; top: 0; background: var(--surface-2); font-weight: 600; color: var(--text-secondary); }
+  td.num { text-align: right; }
+
+  /* Console */
+  #console {
+    background: var(--console-bg); color: var(--console-text);
+    font: 12.5px/1.5 var(--mono);
+    border-radius: 8px;
+    padding: 10px 12px;
+    height: 300px; overflow: auto;
+    white-space: pre-wrap; word-break: break-word;
+    margin: 0 0 8px;
+  }
+  #console .tx { color: #7cb7ff; }
+  #console .err { color: #ff7b7b; }
+  #console .sys { color: #9c9c9c; font-style: italic; }
+  #consoleForm input { font-family: var(--mono); }
+
+  .banner {
+    margin: 16px 20px 0; padding: 12px 16px; border-radius: 10px;
+    background: rgba(220, 60, 61, .12); color: var(--critical); display: none;
+  }
+  .banner.show { display: block; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Sonde CTD</h1>
+  <div class="conn"><span id="connDot" class="dot"></span><span id="connText">Non connectée</span></div>
+  <div class="spacer"></div>
+  <button id="btnConnect" class="primary">Connecter (USB)</button>
+</header>
+
+<div id="noSerial" class="banner">
+  Ce navigateur ne gère pas Web Serial. Ouvre cette page dans <b>Chrome</b> ou <b>Edge</b> (sur ordinateur).
+</div>
+
+<main>
+  <div class="col">
+    <section class="card">
+      <h2>État <span class="right"><button id="btnStatus" disabled>Actualiser</button></span></h2>
+      <div id="status"><div class="status-empty">Connecte la carte pour voir son état.</div></div>
+    </section>
+
+    <section class="card">
+      <h2>Acquisition</h2>
+      <div class="btns">
+        <button id="btnStart" class="primary" disabled>▶ Démarrer</button>
+        <button id="btnRead" disabled>Lire les mesures</button>
+        <button id="btnReset" class="danger" disabled>Effacer la carte SD</button>
+      </div>
+      <p id="acqState" class="hint">Une acquisition dure 10 s.</p>
+    </section>
+
+    <section class="card">
+      <h2>Commande brute</h2>
+      <form id="txForm" class="row">
+        <select id="txSensor" disabled title="Capteur"></select>
+        <input id="txText" placeholder="ex. R, C,0, stdo" disabled autocomplete="off">
+        <button id="btnTx" disabled>Envoyer</button>
+      </form>
+      <p class="hint">Envoie le texte tel quel au capteur (équivaut à <code>tx n texte</code>). La réponse s'affiche dans la console.</p>
+    </section>
+
+    <section class="card">
+      <h2>Calibration</h2>
+      <button id="btnCal" disabled>Lancer la calibration guidée</button>
+      <div id="prompt" class="prompt">
+        <p id="promptText"></p>
+        <div class="btns" id="promptBtns"></div>
+      </div>
+      <p class="hint">Les consignes et les réponses du capteur s'affichent dans la console.</p>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card">
+      <h2>Mesures en direct <span class="right" id="liveCount"></span></h2>
+      <div id="live"><div class="empty">Aucune mesure pour l'instant. Lance une acquisition.</div></div>
+    </section>
+
+    <section class="card">
+      <h2>Mesures enregistrées <span class="right"><button id="btnCsv" disabled>Télécharger en CSV</button></span></h2>
+      <div id="recSummary" class="empty">Clique sur « Lire les mesures » pour récupérer le contenu de la carte SD.</div>
+      <div class="table-wrap" id="recWrap" hidden>
+        <table>
+          <thead><tr><th>#</th><th>Capteur</th><th>Grandeur</th><th>Temps (s)</th><th>Valeur</th></tr></thead>
+          <tbody id="recBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Console <span class="right"><button id="btnClear">Effacer</button></span></h2>
+      <pre id="console" aria-live="polite"></pre>
+      <form id="consoleForm" class="row">
+        <input id="consoleInput" placeholder="Commande (status, start, read…) — ↑ pour l'historique" disabled autocomplete="off">
+        <button id="btnSend" disabled>Envoyer</button>
+      </form>
+    </section>
+  </div>
+</main>
+
+<script>
+"use strict";
+
+/* ================================================================== */
+/* Réglages                                                            */
+/* ================================================================== */
+
+const USB_VID = 0x2fe3;          /* VID USB de Zephyr (CDC ACM de la carte) */
+const BAUD = 115200;             /* ignoré par un port USB virtuel */
+const SPARK_POINTS = 120;        /* points gardés par courbe */
+const CONSOLE_MAX_LINES = 3000;
+
+/* Noms et unités des valeurs, par capteur (ordre de parse() dans sensors/*.c) */
+const FIELDS = {
+  "RINKO FT": [["Température", "°C"], ["Oxygène", "µmol/L"]],
+  "EZO-EC":   [["Conductivité", "µS/cm"], ["TDS", "ppm"], ["Salinité", "PSU"], ["Densité", "SG"]],
+  "TriLux":   [["Canal 0", ""], ["Canal 1", ""], ["Canal 2", ""]],
+};
+
+/* Codes d'erreur Zephyr les plus courants */
+const ERRNO = {
+  5: "erreur d'entrée/sortie", 11: "réessayer", 12: "mémoire insuffisante",
+  19: "périphérique absent", 22: "argument invalide", 28: "carte pleine",
+  61: "pas de donnée", 77: "trame invalide", 116: "pas de réponse (délai dépassé)",
+  122: "commande trop longue", 140: "annulé",
+};
+
+const STATUS_KEYS = ["Carte SD", "Bus I2C", "SC16IS752", "RS232", "UART_A", "UART_B", "GPIO_UART"];
+
+/* ================================================================== */
+/* État                                                                */
+/* ================================================================== */
+
+let port = null, reader = null, writer = null;
+let keepReading = false, userClosed = false;
+let rxBuf = "";
+const sensorNames = {};             /* index -> nom, appris depuis "help" */
+const live = {};                    /* nom -> { fields: [{values:[{t,v}]}], err, time } */
+let dump = null;                    /* lecture en cours */
+let records = [];                   /* dernière lecture */
+let acqRunning = new Set();
+const history = []; let histPos = 0;
+
+const $ = (id) => document.getElementById(id);
+
+/* ================================================================== */
+/* Liaison série                                                       */
+/* ================================================================== */
+
+if (!("serial" in navigator)) {
+  $("noSerial").classList.add("show");
+  $("btnConnect").disabled = true;
+}
+
+$("btnConnect").onclick = async () => {
+  if (port) { await disconnect(true); return; }
+  try {
+    const p = await navigator.serial.requestPort({ filters: [{ usbVendorId: USB_VID }] });
+    await openPort(p);
+  } catch (e) {
+    if (e.name !== "NotFoundError") sys("Connexion impossible : " + e.message);
+  }
+};
+
+async function openPort(p) {
+  setConn("wait", "Connexion…");
+  try {
+    await p.open({ baudRate: BAUD });
+  } catch (e) {
+    setConn("off", "Non connectée");
+    sys("Ouverture impossible (" + e.message + "). Le port est peut-être déjà ouvert dans un autre terminal (nRF Terminal, PuTTY…) : ferme-le.");
+    return;
+  }
+  port = p; userClosed = false;
+  writer = port.writable.getWriter();
+  /* DTR actif = « terminal ouvert » : la carte affiche son état et l'aide */
+  try { await port.setSignals({ dataTerminalReady: true, requestToSend: true }); } catch (_) {}
+  setConn("on", "Connectée");
+  setEnabled(true);
+  sys("Connectée.");
+  readLoop();
+}
+
+async function readLoop() {
+  keepReading = true;
+  const decoder = new TextDecoder();
+  while (port && port.readable && keepReading) {
+    reader = port.readable.getReader();
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        onData(decoder.decode(value, { stream: true }));
+      }
+    } catch (e) {
+      /* carte débranchée ou redémarrée */
+      break;
+    } finally {
+      reader.releaseLock(); reader = null;
+    }
+  }
+  if (!userClosed) {
+    sys("Liaison perdue (carte redémarrée ou débranchée). Reconnexion automatique dès qu'elle revient…");
+    await disconnect(false);
+  }
+}
+
+async function disconnect(byUser) {
+  userClosed = byUser; keepReading = false;
+  const p = port; port = null;
+  try { if (reader) await reader.cancel(); } catch (_) {}
+  try { if (writer) { writer.releaseLock(); } } catch (_) {}
+  writer = null;
+  try { if (p) await p.close(); } catch (_) {}
+  setConn("off", byUser ? "Non connectée" : "En attente de la carte…");
+  setEnabled(false);
+  hidePrompt();
+  if (byUser) sys("Déconnectée.");
+}
+
+/* La carte revient après un redémarrage : on rouvre tout seul */
+if ("serial" in navigator) {
+  navigator.serial.addEventListener("connect", async (e) => {
+    if (!port && !userClosed) {
+      await new Promise((r) => setTimeout(r, 500));
+      if (!port) openPort(e.target);
+    }
+  });
+}
+
+async function send(line) {
+  if (!writer) return;
+  hidePrompt();
+  logLine("» " + line, "tx");
+  await writer.write(new TextEncoder().encode(line + "\r"));
+}
+
+function setConn(state, text) {
+  $("connDot").className = "dot" + (state === "on" ? " on" : state === "wait" ? " wait" : "");
+  $("connText").textContent = text;
+  $("btnConnect").textContent = state === "on" ? "Déconnecter" : "Connecter (USB)";
+  $("btnConnect").classList.toggle("primary", state !== "on");
+}
+
+function setEnabled(on) {
+  for (const id of ["btnStatus", "btnStart", "btnRead", "btnReset", "btnCal", "consoleInput",
+                    "btnSend", "txSensor", "txText", "btnTx"]) {
+    $(id).disabled = !on;
+  }
+}
+
+/* ================================================================== */
+/* Réception : découpage en lignes et interprétation                   */
+/* ================================================================== */
+
+function onData(text) {
+  rxBuf += text;
+  let i;
+  while ((i = rxBuf.indexOf("\n")) >= 0) {
+    const raw = rxBuf.slice(0, i).replace(/\r/g, "");
+    rxBuf = rxBuf.slice(i + 1);
+    handleLine(raw);
+  }
+  checkPrompt(rxBuf);
+}
+
+function handleLine(raw) {
+  /* l'invite "> " précède parfois un message asynchrone (BLE, mesures...) */
+  const line = raw.replace(/^(> )+/, "").replace(/^>$/, "");
+  if (line === "") return;
+
+  if (dump) { if (handleDump(line)) return; }
+
+  logLine(line, line.startsWith("!") || /erreur -?\d+/.test(line) ? "err" : "");
+
+  let m;
+  if ((m = line.match(/^(.+?)\s*: (.*)$/)) && STATUS_KEYS.includes(m[1].trim())) {
+    setStatus(m[1].trim(), m[2]);
+  } else if (line.startsWith("=== Sonde CTD ===")) {
+    statusRows.clear();
+  } else if ((m = line.match(/envoie un texte brut au capteur n :(.*)$/))) {
+    learnSensors(m[1]);
+  } else if ((m = line.match(/^--- dump: (\d+)/))) {
+    dump = { expected: +m[1], rows: [], errors: 0 };
+    $("recSummary").textContent = "Lecture de " + m[1] + " enregistrement(s)…";
+  } else if ((m = line.match(/^! (.+?): erreur (-?\d+)$/))) {
+    liveError(m[1], +m[2]);
+  } else if ((m = line.match(/^Acquisition terminee \((.+)\)$/))) {
+    acqRunning.delete(m[1]);
+    updateAcqState();
+  } else if (line === "Memoire videe") {
+    records = []; renderRecords();
+    $("recSummary").textContent = "Carte SD effacée.";
+  } else if ((m = line.match(/^([^\s:!>*][^:!>*]*): ((?:\s*-?\d+\.\d{3})+)\s*$/))) {
+    /* "EZO-EC: 0.000 0.000 0.000 1.000" (et pas "   mesure 1/3 : ..." de la calibration) */
+    liveValues(m[1].trim(), m[2].trim().split(/\s+/).map(Number));
+  } else if (line.startsWith("=== Fin ===")) {
+    hidePrompt();
+  }
+}
+
+function handleDump(line) {
+  let m;
+  if ((m = line.match(/^(\d+): s=(\d+) f=(\d+) t=(\d+) ms value=(-?\d+)$/))) {
+    dump.rows.push({ idx: +m[1], s: +m[2], f: +m[3], t: +m[4], v: +m[5] / 1000 });
+    if (dump.rows.length % 200 === 0) {
+      $("recSummary").textContent = "Lecture… " + dump.rows.length + " / " + dump.expected;
+    }
+    return true;                  /* pas affiché dans la console : trop de lignes */
+  }
+  if ((m = line.match(/^(\d+): erreur (-?\d+)$/))) { dump.errors++; return true; }
+  if (line.startsWith("--- fin ---")) {
+    records = dump.rows;
+    const errs = dump.errors;
+    dump = null;
+    logLine("(" + records.length + " enregistrement(s) lus" + (errs ? ", " + errs + " illisible(s)" : "") + ")", "sys");
+    renderRecords(errs);
+    return true;
+  }
+  return false;
+}
+
+/* Questions de la calibration : la ligne n'est pas terminée par \n */
+function checkPrompt(partial) {
+  const p = partial.replace(/^(> )+/, "");
+  if (/\(o\/n\) $/.test(p)) {
+    showPrompt(p.replace(/\s*\(o\/n\) $/, ""), [["Oui", "o", "primary"], ["Non", "n", ""]]);
+  } else if (/\[Entree = continuer, q = annuler\] $/.test(p)) {
+    showPrompt("Suis la consigne affichée dans la console, puis continue.",
+               [["Continuer", "", "primary"], ["Annuler", "q", "danger"]]);
+  }
+}
+
+function showPrompt(text, buttons) {
+  $("promptText").textContent = text;
+  const box = $("promptBtns"); box.innerHTML = "";
+  for (const [label, answer, cls] of buttons) {
+    const b = document.createElement("button");
+    b.textContent = label; if (cls) b.className = cls;
+    b.onclick = () => send(answer);
+    box.appendChild(b);
+  }
+  $("prompt").classList.add("show");
+}
+function hidePrompt() { $("prompt").classList.remove("show"); }
+
+/* ================================================================== */
+/* État de la carte                                                    */
+/* ================================================================== */
+
+const statusRows = new Map();
+
+function setStatus(key, text) {
+  let cls = "st-idle", icon = "–";
+  if (/^OK/.test(text)) { cls = "st-ok"; icon = "✓"; }
+  else if (/ERREUR|ABSENT/.test(text)) { cls = "st-err"; icon = "✕"; }
+  text = text.replace(/ERREUR (-?\d+)/, (s, n) => s + (ERRNO[-n] ? " – " + ERRNO[-n] : ""));
+  statusRows.set(key, { cls, icon, text: text.replace(/\s*<-\s*/, " · capteur ") });
+  renderStatus();
+}
+
+function renderStatus() {
+  const box = $("status"); box.innerHTML = "";
+  for (const key of STATUS_KEYS) {
+    const r = statusRows.get(key); if (!r) continue;
+    const row = document.createElement("div");
+    row.className = "status-row " + r.cls;
+    row.innerHTML = '<span class="ic" aria-hidden="true"></span><span class="k"></span><span class="v"></span>';
+    row.children[0].textContent = r.icon;
+    row.children[1].textContent = key;
+    row.children[2].textContent = r.text;
+    box.appendChild(row);
+  }
+  if (!box.children.length) box.innerHTML = '<div class="status-empty">Pas encore d\'état reçu.</div>';
+}
+
+function learnSensors(list) {
+  const re = /(\d+)=(.+?)(?=\s+\d+=|$)/g; let m;
+  const sel = $("txSensor"); const prev = sel.value; sel.innerHTML = "";
+  while ((m = re.exec(list.trim()))) {
+    sensorNames[+m[1]] = m[2].trim();
+    const o = document.createElement("option");
+    o.value = m[1]; o.textContent = m[1] + " – " + m[2].trim();
+    sel.appendChild(o);
+  }
+  if (prev) sel.value = prev;
+}
+
+/* ================================================================== */
+/* Mesures en direct                                                   */
+/* ================================================================== */
+
+function sensorEntry(name) {
+  if (!live[name]) live[name] = { fields: [], err: null, time: 0 };
+  return live[name];
+}
+
+function liveValues(name, values) {
+  const s = sensorEntry(name), now = Date.now();
+  values.forEach((v, i) => {
+    if (!s.fields[i]) s.fields[i] = { values: [] };
+    const arr = s.fields[i].values;
+    arr.push({ t: now, v });
+    if (arr.length > SPARK_POINTS) arr.shift();
+  });
+  s.err = null; s.time = now;
+  renderLive();
+}
+
+function liveError(name, code) {
+  if (!FIELDS[name] && !Object.values(sensorNames).includes(name)) return;
+  const s = sensorEntry(name);
+  s.err = "erreur " + code + (ERRNO[-code] ? " – " + ERRNO[-code] : "");
+  s.time = Date.now();
+  renderLive();
+}
+
+function fmt(v) {
+  const a = Math.abs(v);
+  return a >= 1000 ? v.toFixed(0) : a >= 100 ? v.toFixed(1) : v.toFixed(a >= 10 ? 2 : 3);
+}
+
+function renderLive() {
+  const box = $("live"); box.innerHTML = "";
+  const names = Object.keys(live);
+  if (!names.length) { box.innerHTML = '<div class="empty">Aucune mesure pour l\'instant.</div>'; return; }
+  let n = 0;
+  for (const name of names) {
+    const s = live[name];
+    const sec = document.createElement("div"); sec.className = "sensor";
+    const head = document.createElement("div"); head.className = "sensor-head";
+    const h = document.createElement("h3"); h.textContent = name;
+    const meta = document.createElement("span");
+    meta.className = "meta" + (s.err ? " err" : "");
+    meta.textContent = s.err ? "✕ " + s.err : "✓ " + new Date(s.time).toLocaleTimeString();
+    head.append(h, meta); sec.appendChild(head);
+
+    const tiles = document.createElement("div"); tiles.className = "tiles";
+    s.fields.forEach((f, i) => {
+      const [label, unit] = (FIELDS[name] || [])[i] || ["Valeur " + i, ""];
+      const vals = f.values.map((p) => p.v);
+      const last = vals[vals.length - 1];
+      n += vals.length;
+      const tile = document.createElement("div"); tile.className = "tile";
+      tile.innerHTML = '<div class="label"></div><div class="value"></div><div class="range"></div>';
+      tile.children[0].textContent = label;
+      tile.children[1].textContent = fmt(last);
+      if (unit) { const u = document.createElement("small"); u.textContent = unit; tile.children[1].appendChild(u); }
+      tile.children[2].textContent = vals.length > 1
+        ? "min " + fmt(Math.min(...vals)) + " · max " + fmt(Math.max(...vals)) + " · " + vals.length + " pts"
+        : "1 point";
+      tile.appendChild(sparkline(f.values, label, unit, tile));
+      tiles.appendChild(tile);
+    });
+    sec.appendChild(tiles);
+    box.appendChild(sec);
+  }
+  $("liveCount").textContent = n ? n + " valeur(s)" : "";
+}
+
+/* Petite courbe SVG avec info-bulle au survol */
+function sparkline(points, label, unit, tile) {
+  const W = 200, H = 42, P = 4;
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.setAttribute("class", "spark");
+  svg.setAttribute("role", "img");
+  const vals = points.map((p) => p.v);
+  const lo = Math.min(...vals), hi = Math.max(...vals);
+  const span = hi - lo || Math.abs(hi) || 1;
+  const x = (i) => points.length === 1 ? W / 2 : P + (i * (W - 2 * P)) / (points.length - 1);
+  const y = (v) => H - P - ((v - (hi === lo ? lo - span / 2 : lo)) * (H - 2 * P)) / span;
+  svg.setAttribute("aria-label", `${label} : ${points.length} mesure(s), de ${fmt(lo)} à ${fmt(hi)} ${unit}`);
+
+  const base = document.createElementNS(NS, "line");
+  base.setAttribute("class", "base");
+  base.setAttribute("x1", 0); base.setAttribute("x2", W);
+  base.setAttribute("y1", H - 0.5); base.setAttribute("y2", H - 0.5);
+  base.setAttribute("vector-effect", "non-scaling-stroke");
+  svg.appendChild(base);
+
+  const path = document.createElementNS(NS, "polyline");
+  path.setAttribute("class", "line");
+  path.setAttribute("vector-effect", "non-scaling-stroke");
+  path.setAttribute("points", points.map((p, i) => `${x(i)},${y(p.v)}`).join(" "));
+  svg.appendChild(path);
+
+  const cross = document.createElementNS(NS, "line");
+  cross.setAttribute("class", "cross"); cross.setAttribute("y1", 0); cross.setAttribute("y2", H);
+  cross.setAttribute("vector-effect", "non-scaling-stroke");
+  cross.style.display = "none"; svg.appendChild(cross);
+
+  const tip = document.createElement("div"); tip.className = "tip"; tile.appendChild(tip);
+  const dot = document.createElement("div");
+  dot.style.cssText = "position:absolute;width:10px;height:10px;border-radius:50%;background:var(--series-1);" +
+                      "border:2px solid var(--surface-2);transform:translate(-50%,-50%);pointer-events:none;display:none";
+  tile.appendChild(dot);
+
+  svg.addEventListener("mousemove", (e) => {
+    const r = svg.getBoundingClientRect(), tr = tile.getBoundingClientRect();
+    const i = Math.max(0, Math.min(points.length - 1,
+      Math.round(((e.clientX - r.left) / r.width * W - P) / (W - 2 * P) * (points.length - 1))));
+    const px = r.left - tr.left + (x(i) / W) * r.width;
+    const py = r.top - tr.top + (y(points[i].v) / H) * r.height;
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.style.display = "";
+    dot.style.left = px + "px"; dot.style.top = py + "px"; dot.style.display = "block";
+    tip.textContent = `${fmt(points[i].v)} ${unit} · ${new Date(points[i].t).toLocaleTimeString()}`;
+    tip.style.left = px + "px"; tip.style.top = (py - 9) + "px"; tip.style.display = "block";
+  });
+  svg.addEventListener("mouseleave", () => {
+    cross.style.display = "none"; tip.style.display = "none"; dot.style.display = "none";
+  });
+  return svg;
+}
+
+/* ================================================================== */
+/* Mesures enregistrées                                                */
+/* ================================================================== */
+
+function fieldName(s, f) {
+  const name = sensorNames[s] || "capteur " + s;
+  const fd = (FIELDS[name] || [])[f];
+  return { name, field: fd ? fd[0] : "valeur " + f, unit: fd ? fd[1] : "" };
+}
+
+function renderRecords(errs = 0) {
+  const body = $("recBody"); body.innerHTML = "";
+  $("btnCsv").disabled = records.length === 0;
+  if (!records.length) {
+    $("recWrap").hidden = true;
+    $("recSummary").textContent = "La carte SD ne contient aucune mesure.";
+    return;
+  }
+  const shown = records.slice(-500);
+  const frag = document.createDocumentFragment();
+  for (const r of shown) {
+    const n = fieldName(r.s, r.f);
+    const tr = document.createElement("tr");
+    for (const [txt, num] of [[r.idx, true], [n.name, false], [n.field + (n.unit ? " (" + n.unit + ")" : ""), false],
+                              [(r.t / 1000).toFixed(3), true], [fmt(r.v), true]]) {
+      const td = document.createElement("td"); td.textContent = txt; if (num) td.className = "num";
+      tr.appendChild(td);
+    }
+    frag.appendChild(tr);
+  }
+  body.appendChild(frag);
+  $("recWrap").hidden = false;
+  $("recSummary").textContent = records.length + " enregistrement(s)" +
+    (errs ? ", " + errs + " illisible(s)" : "") +
+    (records.length > shown.length ? " — les " + shown.length + " derniers sont affichés, le CSV contient tout." : ".");
+}
+
+$("btnCsv").onclick = () => {
+  const lines = ["index;capteur;nom_capteur;champ;grandeur;unite;temps_ms;valeur"];
+  for (const r of records) {
+    const n = fieldName(r.s, r.f);
+    lines.push([r.idx, r.s, n.name, r.f, n.field, n.unit, r.t, String(r.v).replace(".", ",")].join(";"));
+  }
+  /* ; et virgule décimale : s'ouvre directement dans Excel en français */
+  const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "ctd_" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + ".csv";
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+
+/* ================================================================== */
+/* Boutons                                                             */
+/* ================================================================== */
+
+$("btnStatus").onclick = () => send("status");
+$("btnStart").onclick = () => {
+  Object.values(sensorNames).forEach((n) => acqRunning.add(n));
+  updateAcqState();
+  send("start");
+};
+$("btnRead").onclick = () => send("read");
+$("btnReset").onclick = () => {
+  if (confirm("Effacer toutes les mesures de la carte SD ? C'est définitif.")) send("reset");
+};
+$("btnCal").onclick = () => send("cal");
+
+function updateAcqState() {
+  $("acqState").textContent = acqRunning.size
+    ? "Acquisition en cours : " + [...acqRunning].join(", ") + "…"
+    : "Une acquisition dure 10 s.";
+}
+
+$("txForm").onsubmit = (e) => {
+  e.preventDefault();
+  const t = $("txText").value.trim();
+  if (!t || $("txSensor").value === "") return;
+  send("tx " + $("txSensor").value + " " + t);
+  $("txText").select();
+};
+
+$("consoleForm").onsubmit = (e) => {
+  e.preventDefault();
+  const t = $("consoleInput").value;
+  send(t);
+  if (t.trim()) { history.push(t); }
+  histPos = history.length;
+  $("consoleInput").value = "";
+};
+$("consoleInput").addEventListener("keydown", (e) => {
+  if (e.key === "ArrowUp" && histPos > 0) { histPos--; $("consoleInput").value = history[histPos]; e.preventDefault(); }
+  if (e.key === "ArrowDown") {
+    histPos = Math.min(history.length, histPos + 1);
+    $("consoleInput").value = history[histPos] || ""; e.preventDefault();
+  }
+});
+$("btnClear").onclick = () => { $("console").textContent = ""; };
+
+/* ================================================================== */
+/* Console                                                             */
+/* ================================================================== */
+
+function logLine(text, cls) {
+  const con = $("console");
+  const atBottom = con.scrollTop + con.clientHeight >= con.scrollHeight - 20;
+  const span = document.createElement("span");
+  if (cls) span.className = cls;
+  span.textContent = text + "\n";
+  con.appendChild(span);
+  while (con.childNodes.length > CONSOLE_MAX_LINES) con.removeChild(con.firstChild);
+  if (atBottom) con.scrollTop = con.scrollHeight;
+}
+function sys(text) { logLine(text, "sys"); }
+
+/* Ports déjà autorisés : reconnexion directe sans redemander */
+if ("serial" in navigator) {
+  navigator.serial.getPorts().then((ports) => {
+    const p = ports.find((x) => x.getInfo().usbVendorId === USB_VID);
+    if (p) { sys("Carte déjà autorisée : connexion…"); openPort(p); }
+    else sys("Clique sur « Connecter (USB) » et choisis la sonde CTD (COM3).");
+  });
+}
+</script>
+</body>
+</html>

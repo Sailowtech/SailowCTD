@@ -4,14 +4,18 @@
 /*
  * Accès bus (UART + I2C) aux capteurs, indépendant de leur contenu.
  * Remplace protocol.c/h, ctd_uart.c/h et i2c.c/h.
- * Bus, vitesse, broches : devicetree (alias sensor-uart1 et sensor-i2c).
+ * Port et vitesse : profil du capteur (.bus, .baud).
+ * Broches : devicetree de la carte (alias sensor-rs232, sensor-i2c,
+ * sensor-uart-bridge = SC16IS752 pour UART_A / UART_B).
  */
 
 #include <zephyr/kernel.h>
 #include <stddef.h>
 #include "../sensors/sensor_profile.h"
 
-/* Initialise l'UART (réception par IRQ) et vérifie l'I2C. 0 si OK, -ENODEV sinon. */
+/* Initialise les ports utilisés par sensors[] (RS232 par IRQ, UART_A/B par
+ * scrutation du SC16IS752) et vérifie l'I2C. 0 si OK, erreur < 0 sinon
+ * (les ports qui marchent restent utilisables). */
 int sensor_bus_init(void);
 
 /*
@@ -33,10 +37,15 @@ int sensor_bus_command(const struct sensor_profile *p, const char *cmd, char *re
 int sensor_bus_i2c_query(const struct sensor_profile *p, const char *cmd,
                          char *resp, size_t size, k_timeout_t timeout);
 
-/* UART : vide la réception puis envoie txt + eol tels quels. */
-void sensor_bus_uart_send_raw(const char *txt, const char *eol);
+/* UART (port de p) : vide la réception puis envoie txt + eol tels quels. */
+int sensor_bus_uart_send_raw(const struct sensor_profile *p, const char *txt,
+                             const char *eol);
 
-/* UART : un octet reçu. 0 si OK, -ETIMEDOUT sinon. */
-int sensor_bus_uart_get_byte(uint8_t *b, k_timeout_t timeout);
+/* UART (port de p) : un octet reçu. 0 si OK, -ETIMEDOUT sinon. */
+int sensor_bus_uart_get_byte(const struct sensor_profile *p, uint8_t *b,
+                             k_timeout_t timeout);
+
+/* Affiche l'état du bus I2C, du SC16IS752 et de chaque voie série (commande "status"). */
+void sensor_bus_print_status(void);
 
 #endif /* SENSOR_BUS_H */

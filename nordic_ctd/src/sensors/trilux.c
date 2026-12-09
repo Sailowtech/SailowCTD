@@ -106,7 +106,8 @@ static int parse(const char *reply, float *out, size_t max)
 
 const struct sensor_profile trilux_profile = {
     .name = "TriLux",
-    .bus = SENSOR_BUS_UART,
+    .bus = SENSOR_BUS_UART_A,        /* RS-232 : passer par un MAX3232 externe, ou RS232 si libre */
+    .baud = 9600,
     .eol = "\r\n",
     .acq_cmd = "",                   /* écoute seule : rien n'est envoyé */
     .acq_period_ms = 3000,           /* le capteur sort 1 ligne/s ; on en garde 1 sur 3 */

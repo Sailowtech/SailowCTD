@@ -1,18 +1,32 @@
 /*
- * ctd_storage.c - Stockage append-only minimal sur flash (sans thread)
+ * ctd_storage.c - Stockage append-only minimal sur carte microSD (sans thread)
+ *
+ * Les enregistrements (struct ctd_rec, 16 octets) sont ecrits a la suite
+ * dans CTD_STORAGE_FILE (FAT). L'enregistrement i est a l'offset i * 16.
+ * Le fichier peut aussi etre relu sur PC en retirant la carte.
  */
 #include "ctd_storage.h"
 
 #include <errno.h>
+#include <stddef.h>
 #include <zephyr/kernel.h>
+#include <zephyr/fs/fs.h>
+#include <ff.h>
 #include <zephyr/sys/crc.h>
 #include <zephyr/sys/printk.h>
 
 #define REC_SIZE  sizeof(struct ctd_rec)
 
-static const struct flash_area *fa;
-static uint32_t n_recs;     /* capacite */
-static uint32_t next_rec;   /* prochain emplacement libre */
+static FATFS fat_fs;
+static struct fs_mount_t mnt = {
+	.type = FS_FATFS,
+	.fs_data = &fat_fs,
+	.mnt_point = CTD_STORAGE_MOUNT,
+};
+
+static struct fs_file_t file;
+static bool ready;
+static uint32_t next_rec;   /* nombre d'enregistrements = prochain emplacement libre */
 
 static K_MUTEX_DEFINE(st_lock);
 
@@ -21,106 +35,109 @@ static uint32_t rec_crc(const struct ctd_rec *r)
 	return crc32_ieee((const uint8_t *)r, offsetof(struct ctd_rec, crc));
 }
 
-static bool rec_is_empty(uint32_t idx)
+static int init_err = -EAGAIN;   /* resultat de ctd_storage_init() (commande status) */
+
+static int storage_open(bool erase_all)
 {
-	uint32_t magic;
+	struct fs_dirent st;
+	int rc;
 
-	if (flash_area_read(fa, idx * REC_SIZE, &magic, sizeof(magic)) != 0) {
-		return false; /* doute : ne pas ecraser */
-	}
-	return magic == 0xFFFFFFFFu;
-}
+	fs_file_t_init(&file);
 
-/* Premier emplacement vide, par dichotomie (on n'ecrit qu'a la suite) */
-static uint32_t find_end(void)
-{
-	uint32_t lo = 0, hi = n_recs;
-
-	while (lo < hi) {
-		uint32_t mid = lo + (hi - lo) / 2;
-
-		if (rec_is_empty(mid)) {
-			hi = mid;
-		} else {
-			lo = mid + 1;
-		}
-	}
-	return lo;
-}
-
-int ctd_storage_init(bool erase_all)
-{
-	int rc = flash_area_open(CTD_STORAGE_PART_ID, &fa);
-
+	rc = fs_mount(&mnt);
 	if (rc) {
-		printk("flash_area_open: %d\n", rc);
+		printk("! carte SD: montage impossible (%d), carte absente ou non FAT ?\n", rc);
 		return rc;
 	}
 
-	n_recs = fa->fa_size / REC_SIZE;
+	rc = fs_open(&file, CTD_STORAGE_FILE, FS_O_CREATE | FS_O_RDWR);
+	if (rc) {
+		printk("! carte SD: ouverture %s: %d\n", CTD_STORAGE_FILE, rc);
+		return rc;
+	}
 
 	if (erase_all) {
-		printk("Effacement de la partition (peut prendre plusieurs secondes)...\n");
-		rc = flash_area_erase(fa, 0, fa->fa_size);
+		rc = fs_truncate(&file, 0);
 		if (rc) {
-			printk("flash_area_erase: %d\n", rc);
+			printk("! carte SD: effacement: %d\n", rc);
 			return rc;
 		}
 	}
 
-	next_rec = find_end();
-	printk("Stockage: %u/%u enregistrements\n", next_rec, n_recs);
+	rc = fs_stat(CTD_STORAGE_FILE, &st);
+	if (rc) {
+		return rc;
+	}
+	/* Un enregistrement incomplet en fin de fichier (coupure) est ignore et ecrase */
+	next_rec = st.size / REC_SIZE;
+	ready = true;
+	printk("Stockage: %u enregistrements dans %s\n", next_rec, CTD_STORAGE_FILE);
 	return 0;
 }
 
-
-
 int ctd_storage_write(uint16_t id, uint32_t t_ms, int32_t value)
 {
-    k_mutex_lock(&st_lock, K_FOREVER);
+	struct ctd_rec r = {
+		.magic = CTD_MAGIC,
+		.id = id,
+		.t_ms = t_ms,          /* heure de l'acquisition, pas de l'ecriture */
+		.value = value,
+	};
+	int rc;
 
-    if (next_rec >= n_recs) {
-        k_mutex_unlock(&st_lock);
-        return -ENOSPC;
-    }
+	r.crc = rec_crc(&r);
 
-    struct ctd_rec r = {
-        .magic = CTD_MAGIC,
-        .id = id,
-        .t_ms  = t_ms,          /* heure de l'acquisition, pas de l'écriture */
-        .value = value,
-    };
-    r.crc = rec_crc(&r);
+	k_mutex_lock(&st_lock, K_FOREVER);
+	if (!ready) {
+		k_mutex_unlock(&st_lock);
+		return -ENODEV;
+	}
 
-    int rc = flash_area_write(fa, next_rec * REC_SIZE, &r, REC_SIZE);
+	rc = fs_seek(&file, (off_t)next_rec * REC_SIZE, FS_SEEK_SET);
+	if (rc == 0) {
+		ssize_t n = fs_write(&file, &r, REC_SIZE);
 
-    if (rc == 0) {
-        next_rec++;
-    }
-    k_mutex_unlock(&st_lock);
-    return rc;
+		rc = (n == REC_SIZE) ? 0 : (n < 0 ? (int)n : -ENOSPC);
+	}
+	if (rc == 0) {
+		rc = fs_sync(&file);    /* donnee sur la carte, meme si coupure ensuite */
+	}
+	if (rc == 0) {
+		next_rec++;
+	}
+	k_mutex_unlock(&st_lock);
+	return rc;
 }
 
 int ctd_storage_read(uint32_t idx, struct ctd_rec *out)
 {
-    if (idx >= n_recs) {
-        return -EINVAL;
-    }
+	int rc;
 
-    k_mutex_lock(&st_lock, K_FOREVER);
-    int rc = flash_area_read(fa, idx * REC_SIZE, out, REC_SIZE);
-    k_mutex_unlock(&st_lock);
+	k_mutex_lock(&st_lock, K_FOREVER);
+	if (!ready) {
+		k_mutex_unlock(&st_lock);
+		return -ENODEV;
+	}
+	if (idx >= next_rec) {
+		k_mutex_unlock(&st_lock);
+		return -ENODATA;
+	}
 
-    if (rc) {
-        return rc;
-    }
-    if (out->magic == 0xFFFF && out->id == 0xFFFF) {
-        return -ENODATA;
-    }
-    if (out->magic != CTD_MAGIC || out->crc != rec_crc(out)) {
-        return -EBADMSG;
-    }
-    return 0;
+	rc = fs_seek(&file, (off_t)idx * REC_SIZE, FS_SEEK_SET);
+	if (rc == 0) {
+		ssize_t n = fs_read(&file, out, REC_SIZE);
+
+		rc = (n == REC_SIZE) ? 0 : (n < 0 ? (int)n : -ENODATA);
+	}
+	k_mutex_unlock(&st_lock);
+
+	if (rc) {
+		return rc;
+	}
+	if (out->magic != CTD_MAGIC || out->crc != rec_crc(out)) {
+		return -EBADMSG;
+	}
+	return 0;
 }
 
 uint32_t ctd_storage_count(void)
@@ -131,9 +148,10 @@ uint32_t ctd_storage_count(void)
 void ctd_storage_dump(void)
 {
 	struct ctd_rec r;
+	uint32_t count = next_rec;
 
-	printk("--- dump: %u enregistrement(s) ---\n", next_rec);
-	for (uint32_t i = 0; i < next_rec; i++) {
+	printk("--- dump: %u enregistrement(s) ---\n", count);
+	for (uint32_t i = 0; i < count; i++) {
 		int rc = ctd_storage_read(i, &r);
 
 		if (rc == 0) {
@@ -146,16 +164,40 @@ void ctd_storage_dump(void)
 	printk("--- fin ---\n");
 }
 
-
 int ctd_storage_erase(void)
 {
-    k_mutex_lock(&st_lock, K_FOREVER);
+	int rc;
 
-    int rc = flash_area_erase(fa, 0, fa->fa_size);
+	k_mutex_lock(&st_lock, K_FOREVER);
+	if (!ready) {
+		k_mutex_unlock(&st_lock);
+		return -ENODEV;
+	}
+	rc = fs_truncate(&file, 0);
+	if (rc == 0) {
+		rc = fs_sync(&file);
+	}
+	if (rc == 0) {
+		next_rec = 0;
+	}
+	k_mutex_unlock(&st_lock);
+	return rc;
+}
 
-    if (rc == 0) {
-        next_rec = 0;
-    }
-    k_mutex_unlock(&st_lock);
-    return rc;
+int ctd_storage_init(bool erase_all)
+{
+	init_err = storage_open(erase_all);
+	return init_err;
+}
+
+void ctd_storage_print_status(void)
+{
+	printk("Carte SD       : ");
+	if (ready) {
+		printk("OK, %u enregistrement(s) dans %s\n", next_rec, CTD_STORAGE_FILE);
+	} else if (init_err == -EAGAIN) {
+		printk("pas encore initialisee\n");
+	} else {
+		printk("ERREUR %d (carte absente, non FAT, ou probleme SPI)\n", init_err);
+	}
 }
