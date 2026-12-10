@@ -108,6 +108,7 @@ extern const struct sensor_profile trilux_profile;
 static const struct sensor_profile *const sensors[] = {
     &rinko_ft_profile,          /* 0 : RS232 */
     &ezo_ec_uart_profile,       /* 1 : UART_A ; version I2C : &ezo_ec_profile */
+    
 };
 #define N_SENSORS ((int)ARRAY_SIZE(sensors))
 
