@@ -1,0 +1,17 @@
+description: |
+  NXP SC16IS752 : pont I2C vers 2 UART (canaux A et B).
+  Piloté directement par l'application (src/protocols/sc16is752.c).
+
+compatible: "nxp,sc16is752"
+
+include: i2c-device.yaml
+
+properties:
+  clock-frequency:
+    type: int
+    required: true
+    description: Fréquence du quartz (XTAL1/XTAL2), en Hz.
+
+  reset-gpios:
+    type: phandle-array
+    description: Broche ~RESET du SC16IS752.

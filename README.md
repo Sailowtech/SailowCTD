@@ -1,324 +1,158 @@
-# Sailowtech-CTD
+# Sailowtech CTD — PCB design & firmware rewrite
 
-Open-source oceanographic CTD (Conductivity, Temperature, Depth) probe firmware, developed within the Sailowtech association.
+A modular, low-tech CTD probe built around a custom nRF52840 board. It replaces the
+previous Raspberry Pi + Python version with a microcontroller running Zephyr: it boots
+instantly, logs every measurement to a microSD card, and is driven from a web page over
+USB (or over Bluetooth).
 
-Target: **nRF52840** · **Zephyr RTOS / nRF Connect SDK** · C/C++ · Apache 2.0
-
----
-
-## Table of contents
-
-1. [Overview](#overview)
-2. [Hardware](#hardware)
-3. [Repository layout](#repository-layout)
-4. [Firmware architecture](#firmware-architecture)
-5. [Getting started](#getting-started)
-6. [Configuration](#configuration)
-   - [`prj.conf` (Kconfig)](#prjconf-kconfig)
-   - [Devicetree overlay](#devicetree-overlay)
-   - [`sensor_profile.h`](#sensor_profileh)
-7. [Adding a sensor](#adding-a-sensor)
-8. [Operating modes](#operating-modes)
-9. [Troubleshooting](#troubleshooting)
-10. [License](#license)
-
----
-
-## Overview
-
-Sailowtech-CTD measures salinity, temperature and depth for marine scientific use. The probe is deployed from a boat and retrieved regularly at the surface, where data is offloaded over BLE.
-
-Main features:
-
-- Non-blocking RTOS task architecture
-- Per-sensor state machines (no blocking delays)
-- Active power management (sensor power-gating)
-- Sensors described in devicetree: adding a sensor mostly means editing the overlay and one profile entry
-
-## Hardware
-
-| Part | Description |
-|------|-------------|
-| MCU | nRF52840 SoC |
-| Sensors | Conductivity, temperature, pressure/depth (see your overlay for the exact list) |
-| Power gating | MOSFET / load switch per sensor, driven by a GPIO |
-| Connectivity | BLE |
+Project carried out with the SENSE lab (EPFL) and the Sailowtech association.
 
 ## Repository layout
 
-> Adapt the names below to your tree if they differ.
+| Path | Contents |
+|---|---|
+| `hardware/` | KiCad project of the PCB (schematic, layout, Gerbers, BOM, placement files) |
+| `firmware/` | Zephyr application for the board (nRF Connect SDK v3.4.0) |
+| `ctd_interface.html` | Web interface (Web Serial): calibration, acquisition, live data, SD readback |
+| `docs/` | Datasheets, block diagram and project documents |
+
+## Hardware
+
+| Part | Role |
+|---|---|
+| Insight SiP ISP1807 (nRF52840) | MCU with Bluetooth LE and on-module antenna |
+| 2 × TPS629210 | 5 V and 3.3 V buck converters from the 12 V battery |
+| MAX3232 | RS-232 port for professional sensors (e.g. JFE RINKO FT) |
+| SC16IS752 + 1.8432 MHz crystal | Two extra UARTs over I2C, with exact baud rates |
+| microSD socket (SPI) | Data storage |
+| DS3231 header | Real-time clock (not used by the firmware yet) |
+| USB-C, JST GH connectors, SWD header | Console / web interface, locking sensor connectors, programming |
+
+Sensor ports on the board:
+
+| Bus | Connector | Notes |
+|---|---|---|
+| `RS232` | `RS232_OUTPUT1` | nRF UART → MAX3232 |
+| `UART_A` | `CONN_UART1` (TXA/RXA) | SC16IS752 channel A, 3.3 V levels |
+| `UART_B` | `CONN_UART1` (TXB/RXB) | SC16IS752 channel B, 3.3 V levels |
+| `GPIO_UART` | `CONN_GPIO1` (GPIO_1 = TX, GPIO_2 = RX) | native UART, 3.3 V, defined in `boards/ctd.overlay` |
+| `I2C` | `CONN_SC16IS752` (SCL, SDA, 3.3 V, GND) | shared bus, 100 kHz |
+
+## Firmware
+
+### Architecture
 
 ```
-.
-├── CMakeLists.txt
-├── prj.conf                      # Kconfig options
-├── boards/
-│   └── <board>.overlay           # Devicetree overlay (pins, buses, sensors)
-├── include/
-│   └── sensor_profile.h          # Sensor list + sampling/power profiles
-└── src/
-    ├── main.c
-    ├── acquire.c                 # Acquire task
-    ├── store.c                   # Store task
-    ├── power.c                   # Power task
-    └── network.c                 # Network task (BLE)
+sensors ──► bus (RS-232 / UART A-B / GPIO UART / I2C) ──► one acquisition thread per sensor
+                                                              │
+                                                              ▼
+                                                     measurement queue ──► storage thread ──► microSD
+                                                              │
+                                                              └──► console (USB) and Bluetooth (NUS)
 ```
 
-## Firmware architecture
+- `src/main.c` — console and commands
+- `src/protocols/acquisition.c` — one thread per sensor, created automatically from the sensor table
+- `src/protocols/report.c` — `status` and `sensors` texts, shared by the USB console and Bluetooth
+- `src/sensors/` — one file per sensor (`rinko_ft.c`, `ezo.c`, `ezo_uart.c`, `trilux.c`) and `sensor_profile.h`
+- `src/protocols/` — sensor buses, SC16IS752 driver, guided calibration, Bluetooth
+- `src/storage/` — binary log on the microSD card
 
-Four Zephyr threads (tasks):
+### Adding or changing a sensor
 
-| Task | Role |
-|------|------|
-| **Acquire** | Non-blocking, per-sensor state machines driven by timestamps (no `k_sleep` inside a measurement) |
-| **Store** | Local data persistence |
-| **Power** | Powers sensors on/off through load switches; handles monitoring ↔ profiling mode switch |
-| **Network** | BLE connectivity |
+Everything specific to a sensor lives in its *profile* (bus, baud rate or I2C address,
+request command, period, timeout, parser, measured quantities and units, calibration steps).
 
-Data flow: `Power` enables a sensor → `Acquire` runs its state machine and produces samples → `Store` persists them → `Network` exposes them over BLE.
+1. Create `src/sensors/<sensor>.c` with its `struct sensor_profile` (copy an existing one).
+   New files in `src/sensors/` are picked up by CMake automatically.
+2. Add it at the **end** of the `sensors[]` table in `src/sensors/sensor_profile.h`.
 
-## Getting started
+That is all: the number of sensors, the threads and the stacks follow from the table.
+Two sensors on the same serial port, or with the same I2C address, are detected at boot;
+the later one is ignored and reported by `status` and `sensors`.
 
-### Prerequisites
+Currently configured:
 
-- [nRF Connect SDK](https://docs.nordicsemi.com/bundle/ncs-latest/page/nrf/installation.html) (includes Zephyr and `west`)
-- A J-Link / nRF52840 DK debugger for flashing
+| # | Sensor | Bus | Quantities |
+|---|---|---|---|
+| 0 | JFE RINKO FT | RS-232, 38400 baud | temperature (°C), dissolved oxygen (µmol/L) |
+| 1 | Atlas Scientific EZO-EC | UART_A, 9600 baud | conductivity (µS/cm), TDS (ppm), salinity (PSU), specific gravity |
 
-### Build
+### Building and flashing
 
-```bash
-west build -b <board> -p auto
+Requirements: nRF Connect SDK **v3.4.0** and its toolchain, and a J-Link (SWD) probe.
+
+**VS Code (nRF Connect extension):** add `firmware/` as an application and create a build
+configuration with board `ctd` and the CMake argument `-DBOARD_ROOT=<path to>/firmware`.
+
+**Command line** (from an nRF Connect toolchain shell):
+
+```sh
+west build -b ctd -d firmware/build_ctd -s firmware -- -DBOARD_ROOT=$(pwd)/firmware
+west flash -d firmware/build_ctd
 ```
 
-Replace `<board>` with your target (e.g. `nrf52840dk/nrf52840` or your custom board name).
+After moving the `firmware/` folder, delete `build_ctd/` and build again (the CMake cache
+keeps absolute paths).
 
-Zephyr automatically picks up `boards/<board>.overlay` and `prj.conf` from the app folder. To use an extra overlay or config fragment:
+### Console commands
 
-```bash
-west build -b <board> -- -DEXTRA_DTC_OVERLAY_FILE=my_extra.overlay -DEXTRA_CONF_FILE=my_extra.conf
-```
+Over the USB-C port (USB CDC ACM, any baud rate):
 
-### Flash and monitor
+| Command | Action |
+|---|---|
+| `start [s]` | start an acquisition of `s` seconds (default 10, max 86400) |
+| `stop` | stop the running acquisition |
+| `read` | print the records stored on the SD card |
+| `reset` | erase the stored records |
+| `cal` | guided calibration |
+| `status` | SD card and sensor bus status |
+| `sensors` | connected sensors: quantities, units, sampling rate, bus |
+| `tx <n> <text>` | send raw text to sensor `n` |
+| `help` | list the commands |
 
-```bash
-west flash
-```
+Over Bluetooth LE the probe advertises as **`CTD`** with the Nordic UART Service and accepts
+`start [s]`, `stop`, `read`, `reset`, `status`, `sensors` and `help`. Answers use the same
+text as the USB console, and during an acquisition the live values and start/end messages are
+also sent over Bluetooth. One command per write; commands are queued and run in order.
+Calibration and `tx` are USB only.
 
-Logs are available through RTT or UART depending on `prj.conf` (see below):
+### Data format
 
-```bash
-# RTT
-JLinkRTTViewer
-# or UART
-screen /dev/ttyACM0 115200
-```
+Measurements are appended to `CTD.BIN` on the microSD card (FAT). Each record is 16 bytes:
 
-## Configuration
+| Field | Type | Content |
+|---|---|---|
+| `magic` | `uint16` | `0x4354` ("CT") |
+| `id` | `uint16` | `(quantity << 8) \| sensor index` |
+| `t_ms` | `uint32` | acquisition time, ms since boot |
+| `value` | `int32` | value in milli-units |
+| `crc` | `uint32` | CRC32 of the four fields above |
 
-Three files control the firmware. Rule of thumb:
+The web interface can read the records back and export them as CSV.
 
-| File | Answers the question |
-|------|----------------------|
-| `boards/<board>.overlay` | *What hardware is wired where?* (pins, buses, sensors, power switches) |
-| `prj.conf` | *Which software features are enabled?* (drivers, BLE, logging, stack sizes) |
-| `include/sensor_profile.h` | *How are the sensors used?* (which sensors, sampling rates, power timing, per mode) |
+## Web interface
 
-### `prj.conf` (Kconfig)
+Open `ctd_interface.html` in Chrome or Edge and either plug the probe in with USB-C and click
+*Connecter (USB)* (Web Serial), or click *Bluetooth* and pick `CTD` (Web Bluetooth; also works
+in Chrome on Android, not on iOS). Nothing to install. Over Bluetooth, guided calibration and
+raw commands are disabled. The page (in French) has two tabs:
 
-`prj.conf` enables Zephyr subsystems and drivers. Typical content:
+- **Tableau de bord** (dashboard)
+  - board status (SD card, sensor buses)
+  - acquisition: choose a duration, start / stop, follow the progress, see live values
+  - guided calibration: the probe leads each step, answers are given with buttons
+  - stored measurements: read back the SD card and download them as CSV
+- **Capteurs** (sensors) — one card per connected sensor: bus, baud rate, sampling rate,
+  request, measured quantities and last value
 
-```ini
-# Sensors / buses
-CONFIG_I2C=y
-CONFIG_SPI=y
-CONFIG_ADC=y
-CONFIG_SENSOR=y
-CONFIG_GPIO=y
+## Status and known limitations
 
-# Power gating (regulator-fixed nodes)
-CONFIG_REGULATOR=y
-
-# Storage
-CONFIG_FLASH=y
-CONFIG_NVS=y
-
-# BLE
-CONFIG_BT=y
-CONFIG_BT_PERIPHERAL=y
-CONFIG_BT_DEVICE_NAME="Sailowtech-CTD"
-
-# Logging
-CONFIG_LOG=y
-CONFIG_USE_SEGGER_RTT=y
-CONFIG_LOG_BACKEND_RTT=y
-
-# Low power
-CONFIG_PM_DEVICE=y
-```
-
-When you add a sensor, you usually need to enable its **driver** here (e.g. `CONFIG_<DRIVER>=y`) and the **bus** it uses if not already enabled. If the build fails with a missing symbol or the device is `NOT ready` at runtime, check this file first.
-
-To find the right option: `west build -t menuconfig` and search with `/`.
-
-### Devicetree overlay
-
-The overlay (`boards/<board>.overlay`) describes the hardware. It extends the board's base devicetree without modifying it.
-
-#### 1. Enable a bus
-
-```dts
-&i2c0 {
-    status = "okay";
-    clock-frequency = <I2C_BITRATE_FAST>;
-};
-```
-
-#### 2. Declare a sensor on that bus
-
-```dts
-&i2c0 {
-    temp_sensor: temp@48 {
-        compatible = "vendor,device";   /* must match a Zephyr driver binding */
-        reg = <0x48>;                   /* I2C address */
-        status = "okay";
-    };
-};
-```
-
-- `temp_sensor:` is the **node label**. This is the name used in C code (`DT_NODELABEL(temp_sensor)`).
-- `compatible` selects the driver. It must exist in Zephyr's bindings (`dts/bindings/`) or in your own `dts/bindings/` folder.
-- `reg` is the I2C address (for SPI, it is the chip-select index).
-
-#### 3. Declare a power switch for the sensor
-
-Each sensor is power-gated through a GPIO-driven MOSFET / load switch. Describe it as a fixed regulator:
-
-```dts
-/ {
-    temp_sensor_pwr: temp-sensor-pwr {
-        compatible = "regulator-fixed";
-        regulator-name = "temp_sensor_pwr";
-        enable-gpios = <&gpio0 13 GPIO_ACTIVE_HIGH>;
-        startup-delay-us = <5000>;      /* time the sensor needs after power-up */
-    };
-};
-```
-
-The `Power` task enables/disables this node with the Zephyr regulator API (`regulator_enable()` / `regulator_disable()`).
-
-#### 4. Analog sensors (ADC)
-
-For an analog front-end (e.g. conductivity), declare the ADC channel:
-
-```dts
-&adc {
-    status = "okay";
-    #address-cells = <1>;
-    #size-cells = <0>;
-
-    channel@0 {
-        reg = <0>;
-        zephyr,gain = "ADC_GAIN_1_6";
-        zephyr,reference = "ADC_REF_INTERNAL";
-        zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
-        zephyr,input-positive = <NRF_SAADC_AIN0>;
-        zephyr,resolution = <12>;
-    };
-};
-```
-
-### `sensor_profile.h`
-
-`sensor_profile.h` is the single place where the application decides **which sensors exist and how they behave**. It links the devicetree nodes (hardware) to the `Acquire` and `Power` tasks (software).
-
-> The struct and field names below describe the intended structure. Keep them aligned with the actual definitions in `include/sensor_profile.h`.
-
-Each sensor entry contains:
-
-| Field | Meaning |
-|-------|---------|
-| `dev` | Pointer to the Zephyr device (from the devicetree node label) |
-| `pwr` | Pointer to the power-switch regulator device |
-| `warmup_ms` | Time between power-on and the first valid measurement |
-| `conversion_ms` | Time the sensor needs to complete one measurement |
-| `period_ms` (per mode) | Sampling period in monitoring / profiling mode |
-| `channel` | Zephyr `sensor_channel` to read (e.g. `SENSOR_CHAN_AMBIENT_TEMP`) |
-
-Example:
-
-```c
-#include <zephyr/device.h>
-#include <zephyr/devicetree.h>
-#include <zephyr/drivers/sensor.h>
-
-static const struct sensor_profile SENSORS[] = {
-    {
-        .name          = "temperature",
-        .dev           = DEVICE_DT_GET(DT_NODELABEL(temp_sensor)),
-        .pwr           = DEVICE_DT_GET(DT_NODELABEL(temp_sensor_pwr)),
-        .channel       = SENSOR_CHAN_AMBIENT_TEMP,
-        .warmup_ms     = 10,
-        .conversion_ms = 20,
-        .period_ms     = { [MODE_MONITORING] = 60000,
-                           [MODE_PROFILING]  = 100 },
-    },
-    /* one entry per sensor */
-};
-```
-
-The `Acquire` task iterates over this array: for each sensor it runs a state machine (`IDLE → POWER_UP → WARMUP → CONVERT → READ → POWER_DOWN`) using timestamps compared to `warmup_ms`, `conversion_ms` and `period_ms`. Nothing blocks, so all sensors progress in parallel.
-
-## Adding a sensor
-
-Checklist, in order:
-
-1. **Wire it.** Pick the bus (I2C / SPI / ADC) and a free GPIO for the power switch.
-2. **Overlay: bus.** Make sure the bus node is `status = "okay"` in `boards/<board>.overlay`.
-3. **Overlay: sensor node.** Add the node under the bus with a unique **node label**, the `compatible` string of its driver and its `reg` address.
-4. **Overlay: power switch.** Add a `regulator-fixed` node with the enable GPIO and a `startup-delay-us`.
-5. **`prj.conf`.** Enable the sensor driver (`CONFIG_<DRIVER>=y`) and any missing bus option.
-6. **`sensor_profile.h`.** Add a new entry in `SENSORS[]` using your two node labels (`dev`, `pwr`), the channel to read, the warm-up / conversion times from the datasheet, and the period for each mode.
-7. **Build and flash**, then check the logs: the sensor must be reported as `ready` and values must appear in the output.
-
-```bash
-west build -b <board> -p auto && west flash
-```
-
-### If there is no Zephyr driver for the sensor
-
-Two options:
-
-- Write a minimal driver (devicetree binding in `dts/bindings/` + driver in `drivers/sensor/`) so it works like any other sensor.
-- Or declare the bare bus device in the overlay (e.g. `&i2c0`) and read the sensor with `i2c_write_read()` in a custom read function referenced from its `sensor_profile.h` entry.
-
-## Operating modes
-
-The `Power` task switches between two modes. Sampling periods and which sensors run are defined per mode in `sensor_profile.h`.
-
-| Mode | When | Behaviour |
-|------|------|-----------|
-| **Monitoring** | Probe at the surface / idle | Low sampling rate, sensors powered off between measurements, BLE available |
-| **Profiling** | Probe in the water, descending / ascending | High sampling rate, sensors kept powered, data stored locally |
-
-## Troubleshooting
-
-| Symptom | Likely cause |
-|---------|--------------|
-| `device is not ready` | Driver not enabled in `prj.conf`, bus `status` not `"okay"`, or sensor not powered when initialised |
-| Build error: `undeclared __device_dts_ord_X` | Node label misspelled, or node has `status = "disabled"` |
-| Sensor returns garbage / zeros | `warmup_ms` or `conversion_ms` too short in `sensor_profile.h`, or wrong I2C address in `reg` |
-| Overlay changes not applied | Run a pristine build: `west build -p always` |
-| Flash/RAM overflow | Reduce `CONFIG_LOG` verbosity, thread stack sizes or disable unused drivers in `prj.conf` |
-
-Useful commands:
-
-```bash
-west build -t menuconfig        # browse Kconfig options
-west build -t guiconfig         # same, graphical
-# Final devicetree after overlay merge:
-less build/zephyr/zephyr.dts
-```
-
-## License
-
-Apache 2.0
+- **Time:** records are timestamped in milliseconds since boot. They are not absolute dates,
+  and the counter restarts at every power-up. DS3231 support (with its coin cell) and a
+  "session start" record are planned.
+- **RS-232:** the MAX3232 stage needs a rework on the current PCB; the RINKO FT is not validated yet.
+- **Metadata:** there is no form yet to enter cast metadata (site, GPS position, operator,
+  notes) before an acquisition, and none is written to the SD card. Planned together with the
+  DS3231 support, in the "session start" record.
+- **Phase 2:** connected mode with the Sailowtech weather station and validation against a reference CTD.

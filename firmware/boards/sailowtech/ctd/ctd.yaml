@@ -1,0 +1,16 @@
+identifier: ctd/nrf52840
+name: Sonde CTD (ISP1807)
+vendor: sailowtech
+type: mcu
+arch: arm
+toolchain:
+  - zephyr
+ram: 256
+flash: 1024
+supported:
+  - ble
+  - gpio
+  - i2c
+  - spi
+  - uart
+  - usb_device

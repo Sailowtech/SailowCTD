@@ -1,0 +1,6 @@
+board:
+  name: ctd
+  full_name: Sonde CTD (ISP1807 / nRF52840)
+  vendor: sailowtech
+  socs:
+  - name: nrf52840
