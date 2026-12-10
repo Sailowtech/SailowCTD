@@ -62,18 +62,18 @@ in DT_ALIAS(aliase)
 &pinctrl {
     uart1_default: uart1_default {
         group1 {
-            psels = <NRF_PSEL(UART_TX, 1, 1)>;
+            psels = <NRF_PSEL(UART_TX, 0, 8)>;   /* UART_OUT_CONTROLLER */
         };
         group2 {
-            psels = <NRF_PSEL(UART_RX, 1, 2)>;
+            psels = <NRF_PSEL(UART_RX, 0, 6)>;   /* UART_IN_CONTROLLER */
             bias-pull-up;
         };
     };
 
     uart1_sleep: uart1_sleep {
         group1 {
-            psels = <NRF_PSEL(UART_TX, 1, 1)>,
-                    <NRF_PSEL(UART_RX, 1, 2)>;
+            psels = <NRF_PSEL(UART_TX, 0, 8)>,
+                    <NRF_PSEL(UART_RX, 0, 6)>;
             low-power-enable;
         };
     };
@@ -83,15 +83,15 @@ in DT_ALIAS(aliase)
 
     i2c0_default: i2c0_default {
 		group1 {
-			psels = <NRF_PSEL(TWIM_SDA, 0, 26)>,
-				<NRF_PSEL(TWIM_SCL, 0, 27)>;
+			psels = <NRF_PSEL(TWIM_SDA, 1, 2)>,    /* SDA */
+				<NRF_PSEL(TWIM_SCL, 0, 13)>;   /* SCL */
 		};
 	};
 
 	i2c0_sleep: i2c0_sleep {
 		group1 {
-			psels = <NRF_PSEL(TWIM_SDA, 0, 26)>,
-				<NRF_PSEL(TWIM_SCL, 0, 27)>;
+			psels = <NRF_PSEL(TWIM_SDA, 1, 2)>,
+				<NRF_PSEL(TWIM_SCL, 0, 13)>;
 			low-power-enable;
 		};
 	};
