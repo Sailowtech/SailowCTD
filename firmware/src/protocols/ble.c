@@ -14,14 +14,14 @@
 #include "../storage/ctd_storage.h"
 
 /*
- * Bluetooth LE : Nordic UART Service (NUS), même texte que la console USB.
- * Le téléphone ou la page web (Web Bluetooth) envoie une commande par
- * écriture ; les réponses et les messages de l'acquisition (mesures en
- * direct, début, fin) arrivent en notifications, ligne par ligne.
+ * Bluetooth LE: Nordic UART Service (NUS), same text as the USB console.
+ * The phone or the web page (Web Bluetooth) sends a command by writing;
+ * replies and acquisition messages (live measurements, start, end)
+ * arrive as notifications, line by line.
  */
 
 /* ------------------------------------------------------------------ */
-/* Annonce et connexion                                               */
+/* Advertising and connection                                         */
 /* ------------------------------------------------------------------ */
 
 static const struct bt_data ad[] = {
@@ -30,7 +30,7 @@ static const struct bt_data ad[] = {
             sizeof(CONFIG_BT_DEVICE_NAME) - 1),
 };
 
-/* Réponse au scan : l'UUID du NUS, pour que la page web filtre la sonde */
+/* Scan response: the NUS UUID, so the web page can filter for the probe */
 static const struct bt_data sd[] = {
     BT_DATA_BYTES(BT_DATA_UUID128_ALL, BT_UUID_NUS_VAL),
 };
@@ -40,23 +40,23 @@ static void adv_start(void)
     int rc = bt_le_adv_start(BT_LE_ADV_CONN_FAST_1, ad, ARRAY_SIZE(ad), sd, ARRAY_SIZE(sd));
 
     if (rc == -EALREADY) {
-        return;                       /* déjà en annonce */
+        return;                       /* already advertising */
     }
     if (rc) {
-        printk("BLE adv erreur %d\n", rc);
+        printk("BLE adv error %d\n", rc);
     } else {
-        printk("BLE: annonce en cours\n");
+        printk("BLE: advertising\n");
     }
 }
 
-/* Connexion en cours (une seule). conn_lock : tenu très peu de temps, juste
- * pour prendre une référence ; on_disconnected() tourne dans le thread BLE. */
+/* Current connection (only one). conn_lock: held very briefly, just to
+ * take a reference; on_disconnected() runs in the BLE thread. */
 static struct bt_conn *cur_conn;
 static K_MUTEX_DEFINE(conn_lock);
 
 static void on_connected(struct bt_conn *c, uint8_t err)
 {
-    printk("BLE: connecte (err %u)\n", err);
+    printk("BLE: connected (err %u)\n", err);
     if (err) {
         return;
     }
@@ -69,19 +69,19 @@ static void on_connected(struct bt_conn *c, uint8_t err)
 
 static void on_disconnected(struct bt_conn *c, uint8_t reason)
 {
-    printk("BLE: deconnecte (raison %u)\n", reason);
+    printk("BLE: disconnected (reason %u)\n", reason);
     k_mutex_lock(&conn_lock, K_FOREVER);
     if (cur_conn == c) {
         bt_conn_unref(cur_conn);
         cur_conn = NULL;
     }
     k_mutex_unlock(&conn_lock);
-    /* Pas d'annonce ici : la connexion n'est pas encore libérée
-     * (bt_le_adv_start renverrait -ENOMEM). Voir on_recycled(). */
+    /* No advertising here: the connection is not released yet
+     * (bt_le_adv_start would return -ENOMEM). See on_recycled(). */
 }
 
-/* Appelé quand l'objet connexion est libéré (après une déconnexion ou une
- * connexion ratée) : on peut redevenir visible. */
+/* Called when the connection object is released (after a disconnection or a
+ * failed connection): we can become visible again. */
 static void on_recycled(void)
 {
     adv_start();
@@ -94,16 +94,16 @@ BT_CONN_CB_DEFINE(conn_cb) = {
 };
 
 /* ------------------------------------------------------------------ */
-/* Envoi                                                               */
+/* Sending                                                             */
 /* ------------------------------------------------------------------ */
 
-/* Une ligne entière à la fois : les mesures en direct (threads
- * d'acquisition) et les réponses aux commandes ne se mélangent pas. */
+/* One whole line at a time: live measurements (acquisition threads)
+ * and command replies do not get mixed up. */
 static K_MUTEX_DEFINE(line_lock);
 
-/* Envoie n octets en morceaux de la taille max d'une notification (MTU
- * négocié, 20 octets au minimum). tries : essais de 20 ms si les buffers
- * d'émission sont pleins. */
+/* Sends n bytes in chunks of the max notification size (negotiated MTU,
+ * at least 20 bytes). tries: 20 ms attempts if the TX buffers are
+ * full. */
 static int nus_send_all(struct bt_conn *conn, const char *s, size_t n, int tries)
 {
     uint32_t chunk = bt_nus_get_mtu(conn);
@@ -148,10 +148,10 @@ static int send_text(const char *s, size_t n, int tries)
     return err;
 }
 
-/* Messages "spontanés" (mesures en direct, début et fin d'acquisition) :
- * ble_print() les dépose dans live_q sans jamais attendre, live_thread les
- * envoie. Une liaison lente ou un long "read" ne retarde donc pas les threads
- * d'acquisition : au pire des lignes sont perdues (comptées dans live_lost). */
+/* "Unsolicited" messages (live measurements, acquisition start and end):
+ * ble_print() puts them in live_q without ever waiting, live_thread sends
+ * them. A slow link or a long "read" therefore never delays the acquisition
+ * threads: at worst some lines are lost (counted in live_lost). */
 #define LIVE_LINE_MAX 128
 K_MSGQ_DEFINE(live_q, LIVE_LINE_MAX, 16, 1);
 static atomic_t live_lost;
@@ -162,10 +162,10 @@ void ble_print(const char *s)
     size_t n;
 
     if (s == NULL || s[0] == '\0' || cur_conn == NULL) {
-        return;                            /* personne n'écoute */
+        return;                            /* nobody is listening */
     }
     n = strlen(s);
-    if (n >= sizeof(msg)) {                /* tronqué, mais toujours une ligne */
+    if (n >= sizeof(msg)) {                /* truncated, but still a line */
         n = sizeof(msg) - 1;
         memcpy(msg, s, n - 1);
         msg[n - 1] = '\n';
@@ -191,7 +191,7 @@ static void live_thread(void *a, void *b, void *c)
 
         if (lost) {
             char note[48];
-            int n = snprintk(note, sizeof(note), "! BLE: %ld ligne(s) perdue(s)\n", (long)lost);
+            int n = snprintk(note, sizeof(note), "! BLE: %ld line(s) lost\n", (long)lost);
 
             (void)send_text(note, n, 10);
         }
@@ -200,9 +200,9 @@ static void live_thread(void *a, void *b, void *c)
 
 K_THREAD_DEFINE(live_tid, 1536, live_thread, NULL, NULL, NULL, 7, 0, 0);
 
-/* Sortie des réponses aux commandes, même signature que printk : le texte
- * est accumulé et envoyé ligne par ligne (report.c écrit des morceaux de
- * ligne). Utilisée seulement par cmd_thread. */
+/* Output for command replies, same signature as printk: the text is
+ * buffered and sent line by line (report.c writes partial lines).
+ * Used only by cmd_thread. */
 static char line[128];
 static size_t line_len;
 static int line_err;
@@ -211,7 +211,7 @@ static void ble_flush(void)
 {
     if (line_len && !line_err) {
         line_err = send_text(line, line_len, 50);
-        k_msleep(20);            /* laisse respirer la pile BLE (gros "read") */
+        k_msleep(20);            /* give the BLE stack some room (large "read") */
     }
     line_len = 0;
 }
@@ -235,9 +235,9 @@ static void ble_out(const char *fmt, ...)
 }
 
 /* ------------------------------------------------------------------ */
-/* Commandes : exécutées dans l'ordre par un thread dédié, pas dans le */
-/* callback de réception (thread interne du BLE, qui ne doit jamais    */
-/* attendre : il traite aussi la libération des buffers d'émission).   */
+/* Commands: run in order by a dedicated thread, not in the receive    */
+/* callback (internal BLE thread, which must never wait: it also       */
+/* handles freeing the TX buffers).                                    */
 /* ------------------------------------------------------------------ */
 
 #define CMD_MAX 32
@@ -245,37 +245,37 @@ K_MSGQ_DEFINE(cmd_q, CMD_MAX, 4, 1);
 
 static void ble_help(void)
 {
-    ble_out("Commandes BLE:\n");
-    ble_out("  start [s]  lance une acquisition (defaut %u s, max %u s)\n",
+    ble_out("BLE commands:\n");
+    ble_out("  start [s]  starts an acquisition (default %u s, max %u s)\n",
             ACQ_DEFAULT_S, ACQ_MAX_S);
-    ble_out("  stop       arrete l'acquisition\n");
-    ble_out("  read       mesures enregistrees sur la carte SD\n");
-    ble_out("  reset      efface les mesures\n");
-    ble_out("  status     etat de la carte SD, des bus et des capteurs\n");
-    ble_out("  sensors    fiche de chaque capteur\n");
-    ble_out("  help       cette aide\n");
-    ble_out("(calibration et tx : par la console USB)\n");
+    ble_out("  stop       stops the acquisition\n");
+    ble_out("  read       measurements recorded on the SD card\n");
+    ble_out("  reset      erases the measurements\n");
+    ble_out("  status     state of the SD card, the buses and the sensors\n");
+    ble_out("  sensors    one sheet per sensor\n");
+    ble_out("  help       this help\n");
+    ble_out("(calibration and tx: through the USB console)\n");
 }
 
 static void run_command(const char *cmd)
 {
     if (strcmp(cmd, "start") == 0 || strncmp(cmd, "start ", 6) == 0) {
-        /* réponse ("Acquisition lancee pour N s"...) envoyée par acquisition.c */
+        /* reply ("Acquisition started for N s"...) sent by acquisition.c */
         acquisition_command(cmd + 5);
     } else if (strcmp(cmd, "stop") == 0) {
         acquisition_stop();
         ble_out("OK stop\n");
     } else if (strcmp(cmd, "read") == 0) {
-        ctd_storage_dump(ble_out);           /* même format que la console USB */
+        ctd_storage_dump(ble_out);           /* same format as the USB console */
     } else if (strcmp(cmd, "reset") == 0) {
-        ble_out("Effacement...\n");
+        ble_out("Erasing...\n");
         ble_flush();
         int rc = ctd_storage_erase();
 
         if (rc) {
-            ble_out("Erreur %d\n", rc);
+            ble_out("Error %d\n", rc);
         } else {
-            ble_out("Memoire videe\n");
+            ble_out("Memory cleared\n");
         }
     } else if (strcmp(cmd, "status") == 0) {
         report_status(ble_out);
@@ -284,7 +284,7 @@ static void run_command(const char *cmd)
     } else if (strcmp(cmd, "help") == 0) {
         ble_help();
     } else {
-        ble_out("Commande inconnue (help = liste des commandes)\n");
+        ble_out("Unknown command (help = list of commands)\n");
     }
 }
 
@@ -300,16 +300,16 @@ static void cmd_thread(void *a, void *b, void *c)
         run_command(cmd);
         ble_flush();
         if (line_err) {
-            printk("BLE: envoi interrompu (%d)\n", line_err);
+            printk("BLE: send aborted (%d)\n", line_err);
         }
     }
 }
 
-/* report_status() interroge les capteurs : tampons de trame sur la pile */
+/* report_status() queries the sensors: frame buffers on the stack */
 K_THREAD_DEFINE(cmd_tid, 3072, cmd_thread, NULL, NULL, NULL, 7, 0, 0);
 
 /* ------------------------------------------------------------------ */
-/* Réception des commandes (Nordic UART Service)                      */
+/* Receiving commands (Nordic UART Service)                           */
 /* ------------------------------------------------------------------ */
 
 static void nus_received(struct bt_conn *conn, const uint8_t *const data,
@@ -329,12 +329,14 @@ static void nus_received(struct bt_conn *conn, const uint8_t *const data,
 
     printk("BLE RX: %s\n", cmd);
 
-    /* "stop" agit tout de suite, même pendant un long "read" */
+    /* "stop" acts immediately, even during a long "read" */
     if (strcmp(cmd, "stop") == 0) {
         acquisition_stop();
     }
     if (k_msgq_put(&cmd_q, cmd, K_NO_WAIT) != 0) {
-        bt_nus_send(conn, "! occupe, reessayer\n", 20);
+        static const char busy[] = "! busy, try again\n";
+
+        bt_nus_send(conn, busy, sizeof(busy) - 1);
     }
 }
 
@@ -343,7 +345,7 @@ static struct bt_nus_cb nus_cb = {
 };
 
 /* ------------------------------------------------------------------ */
-/* Démarrage                                                          */
+/* Startup                                                            */
 /* ------------------------------------------------------------------ */
 
 int ble_start(void)

@@ -1,15 +1,15 @@
 #ifndef BLE_H
 #define BLE_H
 
-/* Active le BLE et lance l'annonce (la carte devient visible et connectable).
- * Retourne 0 si OK, un code d'erreur négatif sinon. */
+/* Enables BLE and starts advertising (the board becomes visible and connectable).
+ * Returns 0 on success, a negative error code otherwise. */
 int ble_start(void);
 
-/* Envoie une ligne (terminée par \n, 127 caractères max) à l'appareil
- * connecté en BLE, s'il y en a un. N'attend jamais : la ligne est mise en
- * file et envoyée par un thread du BLE ; si la file est pleine elle est
- * perdue (signalé ensuite par "! BLE: n ligne(s) perdue(s)").
- * Utilisé par acquisition.c (mesures en direct...). */
+/* Sends a line (ending with \n, 127 characters max) to the device connected
+ * over BLE, if any. Never blocks: the line is queued and sent by a BLE
+ * thread; if the queue is full the line is dropped (reported later as
+ * "! BLE: n line(s) lost").
+ * Used by acquisition.c (live measurements...). */
 void ble_print(const char *s);
 
 #endif /* BLE_H */

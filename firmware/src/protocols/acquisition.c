@@ -12,26 +12,26 @@
 #include "../sensors/sensor_profile.h"
 #include "../storage/ctd_storage.h"
 
-#define ACQ_MAX_FIELDS  16      /* champs max par réponse */
-#define STOP_POLL_MS    100     /* réactivité de "stop" entre deux mesures */
+#define ACQ_MAX_FIELDS  16      /* max fields per reply */
+#define STOP_POLL_MS    100     /* how fast "stop" reacts between two measurements */
 
-static uint32_t acq_duration_ms = ACQ_DEFAULT_S * 1000;  /* fixée par acquisition_trigger() */
-static atomic_t acq_running;    /* nombre de capteurs encore en acquisition,
-                                 * ou ACQ_RESERVED : capteurs pris par cal / tx */
+static uint32_t acq_duration_ms = ACQ_DEFAULT_S * 1000;  /* set by acquisition_trigger() */
+static atomic_t acq_running;    /* number of sensors still acquiring,
+                                 * or ACQ_RESERVED: sensors taken by cal / tx */
 #define ACQ_RESERVED    (-1)
-static atomic_t acq_stop;       /* demande d'arrêt */
+static atomic_t acq_stop;       /* stop request */
 
-/* Commande, période, timeout, bus, checksum et conversion : voir le profil du
- * capteur (sensors/<capteur>.c). Un thread d'acquisition par capteur. */
+/* Command, period, timeout, bus, checksum and conversion: see the sensor
+ * profile (sensors/<sensor>.c). One acquisition thread per sensor. */
 
 struct sample {
-    uint16_t id;      /* CTD_ID(capteur, champ) */
+    uint16_t id;      /* CTD_ID(sensor, field) */
     uint32_t t_ms;
-    int32_t  value;   /* valeur * 1000 (ex: température en m°C) */
+    int32_t  value;   /* value * 1000 (e.g. temperature in m°C) */
 };
 
-/* Messages de l'acquisition (mesures, début, fin, erreurs) : console USB et
- * téléphone ou page web connectés en Bluetooth. */
+/* Acquisition messages (measurements, start, end, errors): USB console and
+ * phone or web page connected over Bluetooth. */
 static void acq_log(const char *fmt, ...)
 {
     char buf[160];
@@ -44,10 +44,10 @@ static void acq_log(const char *fmt, ...)
     ble_print(buf);
 }
 
-static struct k_sem start_sem[N_SENSORS];   /* un "start" par capteur */
+static struct k_sem start_sem[N_SENSORS];   /* one "start" per sensor */
 K_MSGQ_DEFINE(sample_q, sizeof(struct sample), 128, 4);
 
-/* a = index du capteur dans sensors[] */
+/* a = index of the sensor in sensors[] */
 static void acq_thread(void *a, void *b, void *c)
 {
     ARG_UNUSED(b); ARG_UNUSED(c);
@@ -58,12 +58,12 @@ static void acq_thread(void *a, void *b, void *c)
     float vals[ACQ_MAX_FIELDS];
 
     while (1) {
-        k_sem_take(&start_sem[idx], K_FOREVER);   /* attend "start" */
+        k_sem_take(&start_sem[idx], K_FOREVER);   /* wait for "start" */
 
         if (sensor_bus_check(idx)) {
-            /* port déjà pris par un autre capteur : signalé une fois, rien n'est mesuré */
-            acq_log("! %s: ignore (voie deja utilisee, voir status)\n", p->name);
-            acq_log("Acquisition terminee (%s)\n", p->name);
+            /* port already taken by another sensor: reported once, nothing is measured */
+            acq_log("! %s: ignored (channel already in use, see status)\n", p->name);
+            acq_log("Acquisition finished (%s)\n", p->name);
             atomic_dec(&acq_running);
             continue;
         }
@@ -78,13 +78,13 @@ static void acq_thread(void *a, void *b, void *c)
             if (n == 0) {
                 n = p->parse(resp, vals, ACQ_MAX_FIELDS);   /* checksum + conversion */
                 if (n > 0) {
-                    /* une seule ligne "NOM: v1 v2 ..." : envoyée d'un bloc en BLE */
+                    /* a single line "NAME: v1 v2 ...": sent in one piece over BLE */
                     char line[SENSOR_LINE_MAX + 32];
                     size_t len = snprintk(line, sizeof(line), "%s:", p->name);
 
                     for (int f = 0; f < n && len < sizeof(line); f++) {
-                        /* en milli-unités : garde le signe entre -1 et 0
-                         * (-0.5 -> "-0.500") et arrondit sans "1.1000" */
+                        /* in milli-units: keeps the sign between -1 and 0
+                         * (-0.5 -> "-0.500") and rounds without "1.1000" */
                         int32_t milli = (int32_t)lroundf(vals[f] * 1000.0f);
                         uint32_t a = (milli < 0) ? -(uint32_t)milli : (uint32_t)milli;
 
@@ -96,33 +96,33 @@ static void acq_thread(void *a, void *b, void *c)
             }
 
             if (n > 0) {
-                /* un enregistrement par champ, même t_ms */
+                /* one record per field, same t_ms */
                 for (int f = 0; f < n; f++) {
                     struct sample s = { .id = CTD_ID(idx, f),
                                         .t_ms = t,
                                         .value = (int32_t)lroundf(vals[f] * 1000.0f) };
 
-                    /* file pleine : on jette le plus ancien */
+                    /* queue full: drop the oldest */
                     if (k_msgq_put(&sample_q, &s, K_NO_WAIT) != 0) {
                         struct sample old;
                         k_msgq_get(&sample_q, &old, K_NO_WAIT);
                         k_msgq_put(&sample_q, &s, K_NO_WAIT);
-                        acq_log("! file pleine, echantillon perdu\n");
+                        acq_log("! queue full, sample lost\n");
                     }
                 }
             } else {
-                acq_log("! %s: erreur %d\n", p->name, n);
+                acq_log("! %s: error %d\n", p->name, n);
             }
 
-            next += p->acq_period_ms;               /* pas de dérive */
-            /* attente jusqu'à la prochaine mesure, interrompue par "stop" */
+            next += p->acq_period_ms;               /* no drift */
+            /* wait until the next measurement, interrupted by "stop" */
             for (int64_t now = k_uptime_get(); now < next && !atomic_get(&acq_stop);
                  now = k_uptime_get()) {
                 k_msleep((int32_t)MIN(next - now, STOP_POLL_MS));
             }
         }
-        acq_log(atomic_get(&acq_stop) ? "Acquisition arretee (%s)\n"
-                                     : "Acquisition terminee (%s)\n", p->name);
+        acq_log(atomic_get(&acq_stop) ? "Acquisition stopped (%s)\n"
+                                     : "Acquisition finished (%s)\n", p->name);
         atomic_dec(&acq_running);
     }
 }
@@ -138,20 +138,20 @@ static void store_thread(void *a, void *b, void *c)
         int rc = ctd_storage_write(s.id, s.t_ms, s.value);
 
         if (rc) {
-            acq_log("! stockage: erreur %d\n", rc);
+            acq_log("! storage: error %d\n", rc);
         }
     }
 }
 
-/* Un thread d'acquisition par capteur de sensors[], créés au démarrage :
- * ajouter un capteur ne demande rien ici. */
+/* One acquisition thread per sensor in sensors[], created at boot:
+ * adding a sensor needs no change here. */
 #define ACQ_STACK_SIZE  2048
 #define ACQ_PRIO        5
-#define ACQ_MAX_SENSORS 16      /* 2 Ko de RAM par capteur */
+#define ACQ_MAX_SENSORS 16      /* 2 KB of RAM per sensor */
 
 BUILD_ASSERT(N_SENSORS >= 1 && N_SENSORS <= ACQ_MAX_SENSORS,
-             "sensors[] : entre 1 et ACQ_MAX_SENSORS capteurs");
-BUILD_ASSERT(N_SENSORS <= 0xFF, "CTD_ID code le capteur sur 8 bits");
+             "sensors[]: between 1 and ACQ_MAX_SENSORS sensors");
+BUILD_ASSERT(N_SENSORS <= 0xFF, "CTD_ID stores the sensor on 8 bits");
 
 K_THREAD_STACK_ARRAY_DEFINE(acq_stacks, N_SENSORS, ACQ_STACK_SIZE);
 static struct k_thread acq_threads[N_SENSORS];
@@ -163,8 +163,8 @@ void acquisition_start(void)
     int rc = sensor_bus_init();
 
     if (rc) {
-        /* on continue : les capteurs sur les ports qui marchent sont acquis */
-        acq_log("! bus capteurs: erreur %d\n", rc);
+        /* carry on: sensors on working ports are still acquired */
+        acq_log("! sensor bus: error %d\n", rc);
     }
     for (int i = 0; i < N_SENSORS; i++) {
         k_sem_init(&start_sem[i], 0, 1);
@@ -180,7 +180,7 @@ void acquisition_start(void)
     }
 }
 
-/* "start [s]" : lance tous les capteurs en même temps, pour duration_s secondes */
+/* "start [s]": starts every sensor at once, for duration_s seconds */
 int acquisition_trigger(uint32_t duration_s)
 {
     if (duration_s == 0) {
@@ -214,7 +214,7 @@ int acquisition_command(const char *arg)
             end++;
         }
         if (end == arg || *end != '\0' || s == 0) {
-            acq_log("usage: start [secondes]  (1 a %u, defaut %u)\n", ACQ_MAX_S, ACQ_DEFAULT_S);
+            acq_log("usage: start [seconds]  (1 to %u, default %u)\n", ACQ_MAX_S, ACQ_DEFAULT_S);
             return -EINVAL;
         }
     }
@@ -222,13 +222,13 @@ int acquisition_command(const char *arg)
     int rc = acquisition_trigger((uint32_t)MIN(s, (unsigned long)ACQ_MAX_S + 1));
 
     if (rc == -EBUSY) {
-        acq_log("! acquisition deja en cours (stop pour l'arreter)\n");
+        acq_log("! acquisition already running (stop to end it)\n");
     } else if (rc == -EAGAIN) {
-        acq_log("! capteurs occupes (calibration ou tx en cours), reessaie apres\n");
+        acq_log("! sensors busy (calibration or tx running), try again later\n");
     } else if (rc == -EINVAL) {
-        acq_log("! duree trop longue (max %u s)\n", ACQ_MAX_S);
+        acq_log("! duration too long (max %u s)\n", ACQ_MAX_S);
     } else {
-        acq_log("Acquisition lancee pour %u s\n", acq_duration_ms / 1000);
+        acq_log("Acquisition started for %u s\n", acq_duration_ms / 1000);
     }
     return rc;
 }
@@ -242,7 +242,7 @@ void acquisition_stop(void)
 
 bool acquisition_running(void)
 {
-    return atomic_get(&acq_running) != 0;   /* réservé compris : capteurs occupés */
+    return atomic_get(&acq_running) != 0;   /* reserved counts too: sensors busy */
 }
 
 bool acquisition_reserve(void)

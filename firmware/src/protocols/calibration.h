@@ -3,13 +3,12 @@
 
 #include <stddef.h>
 
-/* Lit une ligne au clavier (avec écho et backspace). Retourne la longueur. */
+/* Reads a line from the keyboard (with echo and backspace). Returns its length. */
 size_t console_read_line(char *buf, size_t size);
 
 /*
- * Commande "cal" : pour chaque capteur qui a des étapes de calibration
- * (cal_steps dans son profil), demande s'il faut le calibrer, puis déroule
- * les étapes une par une.
+ * "cal" command: for each sensor that has calibration steps (cal_steps in
+ * its profile), asks whether to calibrate it, then runs the steps one by one.
  */
 void calibration_run(void);
 

@@ -1,21 +1,21 @@
 /*
- * Profil capteur : Atlas Scientific EZO-EC (conductivité), I2C (adresse 100).
+ * Sensor profile: Atlas Scientific EZO-EC (conductivity), I2C (address 100).
  *
- * ENVOI     "R"
- * RÉPONSE   "3583,1935,1.88,1.002"
- *              |     |     |    └ densité de l'eau de mer (SG)
- *              |     |     └ salinité                     (PSU)
- *              |     └ solides dissous totaux             (ppm)
- *              └ conductivité                             (µS/cm)
+ * SEND      "R"
+ * REPLY     "3583,1935,1.88,1.002"
+ *              |     |     |    └ seawater specific gravity  (SG)
+ *              |     |     └ salinity                        (PSU)
+ *              |     └ total dissolved solids                (ppm)
+ *              └ conductivity                                (µS/cm)
  *
- * Pas de checksum, valeurs déjà en décimal : pas de conversion à faire.
- * (L'octet de statut I2C est enlevé par sensor_bus.c.)
+ * No checksum, values already in decimal: no conversion needed.
+ * (The I2C status byte is removed by sensor_bus.c.)
  *
- * Réglage préalable de la sonde : K,10 (sonde K10) et C,0 (arrêt du mode continu).
- * Si tu désactives des sorties avec O,TDS,0 ou O,SG,0 : change OUT_COUNT.
+ * Probe setup beforehand: K,10 (K10 probe) and C,0 (continuous mode off).
+ * If you disable outputs with O,TDS,0 or O,SG,0: change OUT_COUNT.
  *
- * Pour un autre capteur : copier ce fichier, puis adapter les 4 parties :
- *   1. RÉGLAGES   2. RÉPONSE   3. CALIBRATION   4. PROFIL
+ * For another sensor: copy this file, then adapt its 4 parts:
+ *   1. SETTINGS   2. REPLY   3. CALIBRATION   4. PROFILE
  */
 #include "sensor_profile.h"
 
@@ -25,10 +25,10 @@
 #include <zephyr/sys/util.h>      /* ARRAY_SIZE */
 
 /* ================================================================== */
-/* 1. RÉGLAGES                                                        */
+/* 1. SETTINGS                                                        */
 /* ================================================================== */
 
-/* Les valeurs que parse() donne à acquisition.c, dans l'ordre de la réponse */
+/* The values parse() hands to acquisition.c, in the order of the reply */
 #define OUT_CONDUCTIVITY   0
 #define OUT_TDS            1
 #define OUT_SALINITY       2
@@ -36,7 +36,7 @@
 #define OUT_COUNT          4
 
 /* ================================================================== */
-/* 2. RÉPONSE : "3583,1935,1.88,1.002" -> 4 nombres                   */
+/* 2. REPLY: "3583,1935,1.88,1.002" -> 4 numbers                      */
 /* ================================================================== */
 
 static int parse(const char *reply, float *out, size_t max)
@@ -47,92 +47,92 @@ static int parse(const char *reply, float *out, size_t max)
     if (max < OUT_COUNT || strlen(reply) >= sizeof(text)) {
         return -EBADMSG;
     }
-    strcpy(text, reply);                  /* strtok_r modifie le texte : on travaille sur une copie */
+    strcpy(text, reply);                  /* strtok_r modifies the text: work on a copy */
 
-    /* On découpe à chaque virgule et on convertit chaque morceau */
+    /* Split at each comma and convert each piece */
     char *save;
 
     for (char *piece = strtok_r(text, ",", &save); piece; piece = strtok_r(NULL, ",", &save)) {
         char *end;
 
         if (count >= OUT_COUNT) {
-            return -EBADMSG;              /* trop de valeurs */
+            return -EBADMSG;              /* too many values */
         }
-        out[count] = strtof(piece, &end); /* texte -> nombre décimal */
+        out[count] = strtof(piece, &end); /* text -> decimal number */
         if (end == piece || *end != '\0') {
-            return -EBADMSG;              /* ce n'est pas un nombre */
+            return -EBADMSG;              /* not a number */
         }
         count++;
     }
-    return (count == OUT_COUNT) ? count : -EBADMSG;   /* pas assez de valeurs = erreur */
+    return (count == OUT_COUNT) ? count : -EBADMSG;   /* not enough values = error */
 }
 
 /* ================================================================== */
-/* 3. CALIBRATION : commande "cal" dans le terminal                   */
+/* 3. CALIBRATION: "cal" command in the terminal                      */
 /* ================================================================== */
 /*
- * Chaque ligne est une étape, exécutée dans l'ordre :
- *   CAL_MESSAGE("...")  affiche une consigne et attend Entrée (q = annuler)
- *   CAL_COMMAND("...")  envoie la commande à la sonde et affiche sa réponse
- *   CAL_MEASURE(n)      affiche n mesures (1 par seconde) pour voir si c'est stable
- *   CAL_WAIT(s)         attend s secondes
+ * Each line is a step, run in order:
+ *   CAL_MESSAGE("...")  shows an instruction and waits for Enter (q = cancel)
+ *   CAL_COMMAND("...")  sends the command to the probe and shows its reply
+ *   CAL_MEASURE(n)      shows n measurements (1 per second) to check stability
+ *   CAL_WAIT(s)         waits s seconds
  *
- * Commandes EZO-EC utilisées :
- *   Cal,clear        efface l'ancienne calibration
- *   Cal,dry          point "sec" (sonde à l'air, propre et sèche)
- *   Cal,low,<n>      point bas  : <n> = conductivité de la solution, en µS/cm
- *   Cal,high,<n>     point haut : <n> = conductivité de la solution, en µS/cm
- *   Cal,?            affiche l'état ("?CAL,2" = 2 points + sec)
+ * EZO-EC commands used:
+ *   Cal,clear        clears the previous calibration
+ *   Cal,dry          "dry" point (probe in air, clean and dry)
+ *   Cal,low,<n>      low point:  <n> = conductivity of the solution, in µS/cm
+ *   Cal,high,<n>     high point: <n> = conductivity of the solution, in µS/cm
+ *   Cal,?            shows the state ("?CAL,2" = 2 points + dry)
  */
 
-/* Tes solutions étalon, en µS/cm (à adapter à ce que tu as vraiment) */
+/* Your calibration solutions, in µS/cm (adapt to what you actually have) */
 #define LOW_SOLUTION_USCM    "12880"
 #define HIGH_SOLUTION_USCM   "80000"
 
 static const struct cal_step calibration_steps[] = {
-    /* --- Point sec ---------------------------------------------------- */
-    CAL_MESSAGE("Sonde K10 branchee. Rince-la a l'eau distillee, seche-la et laisse-la A L'AIR."),
+    /* --- Dry point ---------------------------------------------------- */
+    CAL_MESSAGE("K10 probe connected. Rinse it with distilled water, dry it and leave it IN THE AIR."),
     CAL_COMMAND("Cal,clear"),
     CAL_MEASURE(3),
     CAL_COMMAND("Cal,dry"),
 
-    /* --- Point bas ---------------------------------------------------- */
-    CAL_MESSAGE("Plonge la sonde dans la solution BASSE (" LOW_SOLUTION_USCM " uS/cm)."),
-    CAL_WAIT(30),                       /* laisse la mesure se stabiliser */
-    CAL_MEASURE(5),                     /* regarde si les valeurs sont stables */
+    /* --- Low point ---------------------------------------------------- */
+    CAL_MESSAGE("Put the probe in the LOW solution (" LOW_SOLUTION_USCM " uS/cm)."),
+    CAL_WAIT(30),                       /* let the reading settle */
+    CAL_MEASURE(5),                     /* check that the values are stable */
     CAL_COMMAND("Cal,low," LOW_SOLUTION_USCM),
 
-    /* --- Point haut --------------------------------------------------- */
-    CAL_MESSAGE("Rince la sonde, puis plonge-la dans la solution HAUTE (" HIGH_SOLUTION_USCM " uS/cm)."),
+    /* --- High point --------------------------------------------------- */
+    CAL_MESSAGE("Rinse the probe, then put it in the HIGH solution (" HIGH_SOLUTION_USCM " uS/cm)."),
     CAL_WAIT(30),
     CAL_MEASURE(5),
     CAL_COMMAND("Cal,high," HIGH_SOLUTION_USCM),
 
-    /* --- Vérification ------------------------------------------------- */
-    CAL_COMMAND("Cal,?"),               /* doit répondre ?CAL,2 */
-    CAL_MESSAGE("Termine. Rince la sonde."),
+    /* --- Check -------------------------------------------------------- */
+    CAL_COMMAND("Cal,?"),               /* should answer ?CAL,2 */
+    CAL_MESSAGE("Done. Rinse the probe."),
 };
 
 /* ================================================================== */
-/* 4. PROFIL                                                          */
+/* 4. PROFILE                                                         */
 /* ================================================================== */
 
-/* Grandeurs mesurées, dans l'ordre de parse() (commande "sensors") */
+/* Measured quantities, in parse() order ("sensors" command) */
 static const struct sensor_field fields[OUT_COUNT] = {
-    { "Conductivité", "µS/cm" },
+    { "Conductivity", "µS/cm" },
     { "TDS", "ppm" },
-    { "Salinité", "PSU" },
-    { "Densité", "SG" },
+    { "Salinity", "PSU" },
+    { "Specific gravity", "SG" },
 };
 
 const struct sensor_profile ezo_ec_profile = {
     .name = "EZO-EC",
-    .description = "Conductivité, salinité, TDS et densité (Atlas Scientific EZO-EC, sonde K10)",
+    .description = "Conductivity, salinity, TDS and specific gravity (Atlas Scientific EZO-EC, K10 probe)",
     .fields = fields,
     .n_fields = OUT_COUNT,
     .bus = SENSOR_BUS_I2C,
-    .i2c_addr = 100,                 /* adresse par défaut de l'EZO-EC */
-    .i2c_wait_ms = 600,              /* temps de mesure de la commande R */
+    .i2c_addr = 100,                 /* EZO-EC default address */
+    .i2c_wait_ms = 600,              /* measurement time of the R command */
     .acq_cmd = "R",
     .acq_period_ms = 1000,
     .acq_timeout_ms = 900,           /* < acq_period_ms */

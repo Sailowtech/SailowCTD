@@ -2,19 +2,20 @@
 #define REPORT_H
 
 /*
- * Textes d'état partagés entre la console USB et le Bluetooth.
- * Chaque fonction écrit avec "out" : printk pour la console, ou la fonction
- * d'envoi BLE (ble.c) qui découpe le texte en notifications NUS.
+ * Status texts shared by the USB console and Bluetooth.
+ * Each function writes through "out": printk for the console, or the BLE
+ * send function (ble.c), which splits the text into NUS notifications.
  */
 
 typedef void (*report_out_t)(const char *fmt, ...);
 
-/* "status" : carte SD, bus, voies série et capteurs branchés.
- * Hors acquisition, interroge d'abord chaque capteur. */
+/* "status": SD card, buses, serial ports and connected sensors.
+ * When no acquisition is running, queries each sensor first. */
 void report_status(report_out_t out);
 
-/* "sensors" : fiche de chaque capteur (format "clé: valeur", lu par
- * ctd_interface.html). Hors acquisition, teste aussi leur présence. */
+/* "sensors": one sheet per sensor ("key: value" format, parsed by
+ * ctd_interface.html). When no acquisition is running, also checks that
+ * each sensor is present. */
 void report_sensors(report_out_t out);
 
 #endif /* REPORT_H */

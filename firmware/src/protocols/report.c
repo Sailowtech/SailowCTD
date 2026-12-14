@@ -8,10 +8,10 @@
 #include "sensor_bus.h"
 #include "../storage/ctd_storage.h"
 
-/* Horloge DS3231 (module sur le connecteur RTC_DS3231, bus I2C des capteurs).
- * Pas encore utilisée pour dater les mesures : on vérifie seulement qu'elle
- * répond, et si elle a gardé l'heure (bit OSF du registre d'état : 1 si
- * l'oscillateur s'est arrêté, par ex. coupure sans pile). */
+/* DS3231 clock (module on the RTC_DS3231 connector, sensor I2C bus).
+ * Not used yet to timestamp measurements: we only check that it answers,
+ * and whether it kept the time (OSF bit of the status register: 1 if the
+ * oscillator stopped, e.g. power loss without a coin cell). */
 #define DS3231_ADDR        0x68
 #define DS3231_REG_STATUS  0x0F
 #define DS3231_OSF         BIT(7)
@@ -23,18 +23,18 @@ static void rtc_status(report_out_t out)
 
     out("RTC DS3231     : ");
     if (!device_is_ready(i2c)) {
-        out("ERREUR bus I2C indisponible\n");
+        out("ERROR I2C bus unavailable\n");
         return;
     }
     if (i2c_reg_read_byte(i2c, DS3231_ADDR, DS3231_REG_STATUS, &st) != 0) {
-        out("ABSENT (pas de reponse a l'adresse 0x%02x)\n", DS3231_ADDR);
+        out("ABSENT (no reply at address 0x%02x)\n", DS3231_ADDR);
         return;
     }
     if (st & DS3231_OSF) {
-        /* reste à 1 tant que le firmware ne règle pas l'heure, même avec pile */
-        out("OK, heure non reglee (jamais reglee, ou perdue faute de pile)\n");
+        /* stays at 1 until the firmware sets the time, even with a coin cell */
+        out("OK, time not set (never set, or lost without a coin cell)\n");
     } else {
-        out("OK, heure conservee\n");
+        out("OK, time kept\n");
     }
 }
 
@@ -47,35 +47,35 @@ void report_status(report_out_t out)
 
 void report_sensors(report_out_t out)
 {
-    out("--- capteurs: %d ---\n", N_SENSORS);
+    out("--- sensors: %d ---\n", N_SENSORS);
     for (int i = 0; i < N_SENSORS; i++) {
         const struct sensor_profile *p = sensors[i];
-        int st = sensor_bus_check(i);   /* voie déjà prise par un autre capteur ? */
+        int st = sensor_bus_check(i);   /* channel already taken by another sensor? */
 
         if (st == 0) {
             st = sensor_bus_state(p->bus);
         }
         uint32_t mhz = p->acq_period_ms ? 1000000u / p->acq_period_ms : 0;   /* milli-Hz */
 
-        out("capteur %d: %s\n", i, p->name);
+        out("sensor %d: %s\n", i, p->name);
         if (p->description) {
             out("  description: %s\n", p->description);
         }
-        out("  voie: %s\n", sensor_bus_name(p->bus));
+        out("  channel: %s\n", sensor_bus_name(p->bus));
         if (p->bus == SENSOR_BUS_I2C) {
-            out("  adresse: 0x%02x\n", p->i2c_addr);
-            out("  delai_lecture_ms: %u\n", p->i2c_wait_ms);
+            out("  address: 0x%02x\n", p->i2c_addr);
+            out("  read_delay_ms: %u\n", p->i2c_wait_ms);
         } else {
-            out("  vitesse: %u bauds\n", p->baud);
+            out("  baud: %u\n", p->baud);
         }
         if (st == 0) {
-            out("  etat: OK\n");
+            out("  state: OK\n");
         } else {
-            out("  etat: ERREUR %d\n", st);
+            out("  state: ERROR %d\n", st);
         }
 
-        /* Le capteur répond-il vraiment ? Hors acquisition on l'interroge ;
-         * pendant une acquisition on donne le résultat de sa dernière mesure. */
+        /* Does the sensor really answer? Outside an acquisition we query it;
+         * during an acquisition we report the result of its last measurement. */
         if (st == 0) {
             char buf[16];
 
@@ -84,14 +84,14 @@ void report_sensors(report_out_t out)
             }
             out("  presence: %s\n", sensor_bus_presence_str(i, buf, sizeof(buf)));
         }
-        out("  periode_ms: %u\n", p->acq_period_ms);
-        out("  frequence: %u.%03u Hz\n", mhz / 1000, mhz % 1000);
+        out("  period_ms: %u\n", p->acq_period_ms);
+        out("  frequency: %u.%03u Hz\n", mhz / 1000, mhz % 1000);
         out("  timeout_ms: %u\n", p->acq_timeout_ms);
-        out("  requete: %s\n", (p->acq_cmd && p->acq_cmd[0]) ? p->acq_cmd : "(ecoute seule)");
+        out("  request: %s\n", (p->acq_cmd && p->acq_cmd[0]) ? p->acq_cmd : "(listen only)");
         for (int f = 0; f < p->n_fields; f++) {
-            out("  grandeur %d: %s|%s\n", f, p->fields[f].name, p->fields[f].unit);
+            out("  field %d: %s|%s\n", f, p->fields[f].name, p->fields[f].unit);
         }
-        out("  calibration: %u etape(s)\n", p->cal_steps ? p->n_cal_steps : 0);
+        out("  calibration: %u step(s)\n", p->cal_steps ? p->n_cal_steps : 0);
     }
-    out("--- fin capteurs ---\n");
+    out("--- end sensors ---\n");
 }

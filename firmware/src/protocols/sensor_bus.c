@@ -11,7 +11,7 @@
 
 static const struct device *i2c_dev = DEVICE_DT_GET(DT_ALIAS(sensor_i2c));
 
-/* UART natifs du nRF, par voie (NULL = voie via le SC16IS752 ou absente) */
+/* Native nRF UARTs, per channel (NULL = channel via the SC16IS752, or missing) */
 static const struct device *const native_dev[SENSOR_N_UART_PORTS] = {
     [SENSOR_BUS_RS232] = DEVICE_DT_GET(DT_ALIAS(sensor_rs232)),
 #if DT_NODE_EXISTS(DT_ALIAS(sensor_gpio_uart))
@@ -32,37 +32,37 @@ static inline bool is_bridge(int bus)
 }
 
 /* ------------------------------------------------------------------ */
-/* Ports série : RS232 et GPIO_UART (UART du nRF), UART_A et UART_B    */
+/* Serial ports: RS232 and GPIO_UART (nRF UARTs), UART_A and UART_B    */
 /* (SC16IS752).                                                        */
-/* Chaque port a son ring buffer de réception.                         */
+/* Each port has its own receive ring buffer.                          */
 /* ------------------------------------------------------------------ */
 
 #define RX_RING_SIZE    512
-#define BRIDGE_POLL_MS  5      /* FIFO 64 o : pleine en ~11 ms à 57600 bauds */
+#define BRIDGE_POLL_MS  5      /* 64-byte FIFO: full in ~11 ms at 57600 baud */
 #define TX_TIMEOUT_MS   200
 
 struct uart_port {
     struct ring_buf ring;
     uint8_t ring_buf[RX_RING_SIZE];
-    struct k_sem rx_sem;        /* signale l'arrivée d'octets */
-    struct k_spinlock lock;     /* producteur (IRQ / scrutation) vs reset */
-    uint32_t baud;              /* 0 = port inutilisé */
+    struct k_sem rx_sem;        /* signals incoming bytes */
+    struct k_spinlock lock;     /* producer (IRQ / polling) vs reset */
+    uint32_t baud;              /* 0 = port unused */
     bool ready;
-    int err;                    /* erreur d'initialisation (commande status) */
+    int err;                    /* initialisation error (status command) */
 };
 
 static struct uart_port ports[SENSOR_N_UART_PORTS];
-static int bridge_err = 1;      /* 1 = pont non utilisé, 0 = OK, < 0 = erreur */
+static int bridge_err = 1;      /* 1 = bridge unused, 0 = OK, < 0 = error */
 static bool i2c_ok;
 
-/* Pour chaque capteur : -1, ou l'index du capteur qui occupe déjà sa voie
- * (même port série, ou même adresse I2C). Rempli par find_conflicts(). */
+/* For each sensor: -1, or the index of the sensor already using its channel
+ * (same serial port, or same I2C address). Filled by find_conflicts(). */
 static int8_t conflict_with[N_SENSORS];
 
-/* Résultat de la dernière requête de chaque capteur :
- * PRESENCE_UNKNOWN = jamais interrogé, 0 = a répondu, < 0 = erreur.
- * q_lock : une seule requête à la fois par capteur (acquisition, test de
- * présence et calibration peuvent venir de threads différents). */
+/* Result of each sensor's last request:
+ * PRESENCE_UNKNOWN = never queried, 0 = answered, < 0 = error.
+ * q_lock: one request at a time per sensor (acquisition, presence check
+ * and calibration can come from different threads). */
 #define PRESENCE_UNKNOWN 1
 static int last_rc[N_SENSORS];
 static struct k_mutex q_lock[N_SENSORS];
@@ -87,10 +87,10 @@ static void find_conflicts(void)
             const struct sensor_profile *q = sensors[conflict_with[i]];
 
             if (p->bus == SENSOR_BUS_I2C) {
-                printk("! %s: adresse I2C 0x%02x deja utilisee par %s, capteur ignore\n",
+                printk("! %s: I2C address 0x%02x already used by %s, sensor ignored\n",
                        p->name, p->i2c_addr, q->name);
             } else {
-                printk("! %s: voie %s deja utilisee par %s, capteur ignore\n",
+                printk("! %s: channel %s already used by %s, sensor ignored\n",
                        p->name, sensor_bus_name(p->bus), q->name);
             }
         }
@@ -115,8 +115,8 @@ int sensor_bus_check(int idx)
     return (conflict_with[idx] >= 0) ? -EADDRINUSE : 0;
 }
 
-/* -EADDRINUSE pour un capteur ignoré (voie déjà prise) : on ne parle pas
- * sur le port d'un autre capteur. Un profil hors de sensors[] est accepté. */
+/* -EADDRINUSE for an ignored sensor (channel already taken): never talk on
+ * another sensor's port. A profile outside sensors[] is accepted. */
 static int guard(const struct sensor_profile *p)
 {
     int i = index_of(p);
@@ -128,7 +128,7 @@ static void port_put(struct uart_port *pt, const uint8_t *buf, size_t n)
 {
     k_spinlock_key_t key = k_spin_lock(&pt->lock);
 
-    ring_buf_put(&pt->ring, buf, n);   /* octets perdus si le buffer est plein */
+    ring_buf_put(&pt->ring, buf, n);   /* bytes lost if the buffer is full */
     k_spin_unlock(&pt->lock, key);
     k_sem_give(&pt->rx_sem);
 }
@@ -151,7 +151,7 @@ static int port_get(struct uart_port *pt, uint8_t *b)
     return n;
 }
 
-/* UART natif : réception par IRQ */
+/* Native UART: IRQ-driven reception */
 static void native_cb(const struct device *dev, void *user_data)
 {
     struct uart_port *pt = user_data;
@@ -170,7 +170,7 @@ static void native_cb(const struct device *dev, void *user_data)
     }
 }
 
-/* UART_A / UART_B : IRQ du SC16IS752 non câblée -> scrutation */
+/* UART_A / UART_B: SC16IS752 IRQ not wired -> polling */
 static void bridge_poll_thread(void *a, void *b, void *c)
 {
     ARG_UNUSED(a); ARG_UNUSED(b); ARG_UNUSED(c);
@@ -231,7 +231,7 @@ int sensor_bus_init(void)
         return -ENODEV;
     }
 
-    /* Vitesse de chaque port : celle du capteur qui l'utilise (un seul par port) */
+    /* Baud rate of each port: that of the sensor using it (one per port) */
     for (int i = 0; i < N_SENSORS; i++) {
         const struct sensor_profile *p = sensors[i];
 
@@ -258,7 +258,7 @@ int sensor_bus_init(void)
         ports[i].ready = (rc == 0);
         ports[i].err = rc;
         if (rc) {
-            printk("! %s: erreur %d\n", port_name[i], rc);
+            printk("! %s: error %d\n", port_name[i], rc);
             ret = rc;
         }
     }
@@ -277,7 +277,7 @@ int sensor_bus_init(void)
             ports[i].ready = (ports[i].err == 0);
             any_ready |= ports[i].ready;
             if (ports[i].err) {
-                printk("! SC16IS752 %s: erreur %d\n", port_name[i], ports[i].err);
+                printk("! SC16IS752 %s: error %d\n", port_name[i], ports[i].err);
                 ret = ports[i].err;
             }
         }
@@ -302,7 +302,7 @@ static int port_send(enum sensor_bus bus, const uint8_t *buf, size_t n)
     return sc16is752_write(bus - SENSOR_BUS_UART_A, buf, n, K_MSEC(TX_TIMEOUT_MS));
 }
 
-/* Un octet reçu, -ETIMEDOUT si rien avant 'end' */
+/* One received byte, -ETIMEDOUT if nothing before 'end' */
 static int uart_get_byte(struct uart_port *pt, uint8_t *b, k_timepoint_t end)
 {
     while (port_get(pt, b) == 0) {
@@ -325,8 +325,8 @@ static int uart_query(const struct sensor_profile *p, const char *cmd, char *res
         return -ENODEV;
     }
 
-    /* Requête : fournie par le capteur (checksum...) ou "cmd" + eol.
-     * cmd vide = écoute seule (rien n'est envoyé). */
+    /* Request: provided by the sensor (checksum...) or "cmd" + eol.
+     * empty cmd = listen only (nothing is sent). */
     if (p->build_request) {
         n = p->build_request(cmd, frame, sizeof(frame));
         if (n == 0) {
@@ -354,7 +354,7 @@ static int uart_query(const struct sensor_profile *p, const char *cmd, char *res
         }
     }
 
-    /* Réponse : jusqu'au dernier caractère de eol ; \r et \n ignorés */
+    /* Reply: up to the last character of eol; \r and \n ignored */
     size_t eol_len = strlen(p->eol);
     char end_ch = eol_len ? p->eol[eol_len - 1] : '\n';
     size_t len = 0;
@@ -367,7 +367,7 @@ static int uart_query(const struct sensor_profile *p, const char *cmd, char *res
         }
         if (b == (uint8_t)end_ch) {
             if (len == 0) {
-                continue;            /* ligne vide : on ignore */
+                continue;            /* empty line: ignored */
             }
             break;
         }
@@ -383,8 +383,8 @@ static int uart_query(const struct sensor_profile *p, const char *cmd, char *res
 }
 
 /* ------------------------------------------------------------------ */
-/* I2C (EZO) : commande ASCII, délai, puis lecture "code + texte + 0"  */
-/* Code : 1 = OK, 2 = erreur de syntaxe, 254 = pas prêt, 255 = no data */
+/* I2C (EZO): ASCII command, delay, then read "code + text + 0"       */
+/* Code: 1 = OK, 2 = syntax error, 254 = not ready, 255 = no data      */
 /* ------------------------------------------------------------------ */
 
 #define I2C_REPLY_MAX 64
@@ -419,7 +419,7 @@ int sensor_bus_i2c_query(const struct sensor_profile *p, const char *cmd,
             return 0;
         }
         case 254:
-            break;                    /* mesure pas encore prête */
+            break;                    /* measurement not ready yet */
         case 255:
             return -ENODATA;
         default:
@@ -482,7 +482,7 @@ int sensor_bus_query(const struct sensor_profile *p, char *resp, size_t size,
 }
 
 /* ------------------------------------------------------------------ */
-/* Accès brut UART (commande "tx" de main.c)                           */
+/* Raw UART access ("tx" command in main.c)                           */
 /* ------------------------------------------------------------------ */
 
 int sensor_bus_uart_send_raw(const struct sensor_profile *p, const char *txt,
@@ -511,10 +511,10 @@ int sensor_bus_uart_get_byte(const struct sensor_profile *p, uint8_t *b,
 }
 
 /* ------------------------------------------------------------------ */
-/* État (commande "status" de main.c)                                  */
+/* Status ("status" command in main.c)                                */
 /* ------------------------------------------------------------------ */
 
-/* Présence d'un capteur en un mot, d'après sa dernière requête */
+/* A sensor's presence in one word, based on its last request */
 const char *sensor_bus_presence_str(int idx, char *buf, size_t size)
 {
     int rc = sensor_bus_presence(idx);
@@ -523,12 +523,12 @@ const char *sensor_bus_presence_str(int idx, char *buf, size_t size)
         return "OK";
     }
     if (rc > 0) {
-        return "inconnue";
+        return "unknown";
     }
     if (rc == -ETIMEDOUT || (sensors[idx]->bus == SENSOR_BUS_I2C && rc == -EIO)) {
         return "absent";
     }
-    snprintk(buf, size, "ERREUR %d", rc);
+    snprintk(buf, size, "ERROR %d", rc);
     return buf;
 }
 
@@ -543,14 +543,14 @@ static void print_users(report_out_t out, int bus)
         }
         out("%s%d=%s ", first ? "  <- " : ", ", i, sensors[i]->name);
         if (conflict_with[i] >= 0) {
-            out("(ignore : voie deja prise)");
+            out("(ignored: channel already taken)");
         } else {
             out("(%s)", sensor_bus_presence_str(i, buf, sizeof(buf)));
         }
         first = false;
     }
     if (first) {
-        out("  <- aucun capteur configure");
+        out("  <- no sensor configured");
     }
     out("\n");
 }
@@ -560,7 +560,7 @@ void sensor_bus_print_status(report_out_t out, bool probe)
     char buf[16];
     int ok = 0, used = 0;
 
-    /* Hors acquisition : on interroge chaque capteur pour savoir s'il est branché */
+    /* Outside an acquisition: query each sensor to see whether it is connected */
     if (probe) {
         for (int i = 0; i < N_SENSORS; i++) {
             if (conflict_with[i] < 0) {
@@ -569,16 +569,16 @@ void sensor_bus_print_status(report_out_t out, bool probe)
         }
     }
 
-    out("Bus I2C        : %s", i2c_ok ? "OK" : "ABSENT");
+    out("I2C bus        : %s", i2c_ok ? "OK" : "ABSENT");
     print_users(out, SENSOR_BUS_I2C);
 
     out("SC16IS752      : ");
     if (bridge_err > 0) {
-        out("non utilise\n");
+        out("not used\n");
     } else if (bridge_err == 0) {
         out("OK\n");
     } else {
-        out("ERREUR %d (absent ? jumpers I2C ?)\n", bridge_err);
+        out("ERROR %d (missing? I2C jumpers?)\n", bridge_err);
     }
 
     for (int i = 0; i < SENSOR_N_UART_PORTS; i++) {
@@ -586,18 +586,18 @@ void sensor_bus_print_status(report_out_t out, bool probe)
 
         out("%-15s: ", port_name[i]);
         if (!pt->baud) {
-            out("non utilise\n");
+            out("not used\n");
             continue;
         }
         if (pt->ready) {
-            out("OK, %u bauds", pt->baud);
+            out("OK, %u baud", pt->baud);
         } else {
-            out("ERREUR %d", pt->err);
+            out("ERROR %d", pt->err);
         }
         print_users(out, i);
     }
 
-    /* Résumé : combien de capteurs répondent vraiment */
+    /* Summary: how many sensors actually answer */
     for (int i = 0; i < N_SENSORS; i++) {
         if (conflict_with[i] >= 0) {
             continue;
@@ -607,7 +607,7 @@ void sensor_bus_print_status(report_out_t out, bool probe)
             ok++;
         }
     }
-    out("Capteurs       : %d/%d branche(s)", ok, used);
+    out("Sensors        : %d/%d connected", ok, used);
     for (int i = 0, first = 1; i < N_SENSORS; i++) {
         if (conflict_with[i] < 0) {
             out("%s%s %s", first ? "  <- " : ", ", sensors[i]->name,

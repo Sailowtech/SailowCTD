@@ -5,16 +5,16 @@
 #include <zephyr/sys/util.h>   /* ARRAY_SIZE */
 #include <stddef.h>
 
-#define SENSOR_LINE_MAX 96   /* taille max d'une trame (requête ou réponse) */
+#define SENSOR_LINE_MAX 96   /* max frame size (request or reply) */
 
 /*
- * Où est branché le capteur sur le PCB :
- *   RS232   : connecteur RS232_OUTPUT1 (UART du nRF -> MAX3232)
- *   UART_A  : connecteur CONN_UART1, TXA/RXA (pont SC16IS752, niveaux 3,3 V)
- *   UART_B  : connecteur CONN_UART1, TXB/RXB (pont SC16IS752, niveaux 3,3 V)
- *   GPIO_UART : connecteur GPIO, GPIO_1 = TX, GPIO_2 = RX (UART natif, 3,3 V,
- *             défini dans boards/ctd.overlay)
- *   I2C     : bus I2C (connecteur CONN_SC16IS752 : SCL, SDA, 3,3 V, GND)
+ * Where the sensor is connected on the PCB:
+ *   RS232   : connector RS232_OUTPUT1 (nRF UART -> MAX3232)
+ *   UART_A  : connector CONN_UART1, TXA/RXA (SC16IS752 bridge, 3.3 V levels)
+ *   UART_B  : connector CONN_UART1, TXB/RXB (SC16IS752 bridge, 3.3 V levels)
+ *   GPIO_UART : GPIO connector, GPIO_1 = TX, GPIO_2 = RX (native UART, 3.3 V,
+ *             defined in boards/ctd.overlay)
+ *   I2C     : I2C bus (connector CONN_SC16IS752: SCL, SDA, 3.3 V, GND)
  */
 enum sensor_bus {
     SENSOR_BUS_RS232 = 0,
@@ -26,11 +26,11 @@ enum sensor_bus {
 #define SENSOR_N_UART_PORTS 4   /* RS232, UART_A, UART_B, GPIO_UART */
 
 /*
- * Étapes de calibration, décrites dans sensors/<capteur>.c (voir ezo.c).
- *   CAL_MESSAGE("texte")   affiche une consigne, attend Entrée (q = annuler)
- *   CAL_COMMAND("cmd")     envoie la commande au capteur et affiche sa réponse
- *   CAL_MEASURE(n)         affiche n mesures (1 par seconde) pour voir si c'est stable
- *   CAL_WAIT(s)            attend s secondes
+ * Calibration steps, described in sensors/<sensor>.c (see ezo.c).
+ *   CAL_MESSAGE("text")    shows an instruction, waits for Enter (q = cancel)
+ *   CAL_COMMAND("cmd")     sends the command to the sensor and shows its reply
+ *   CAL_MEASURE(n)         shows n measurements (1 per second) to check stability
+ *   CAL_WAIT(s)            waits s seconds
  */
 enum cal_step_type {
     CAL_STEP_MESSAGE,
@@ -41,8 +41,8 @@ enum cal_step_type {
 
 struct cal_step {
     enum cal_step_type type;
-    const char *text;    /* MESSAGE : consigne, COMMAND : commande */
-    uint32_t value;      /* MEASURE : nombre de mesures, WAIT : secondes */
+    const char *text;    /* MESSAGE: instruction, COMMAND: command */
+    uint32_t value;      /* MEASURE: number of measurements, WAIT: seconds */
 };
 
 #define CAL_MESSAGE(txt)   { .type = CAL_STEP_MESSAGE, .text = (txt) }
@@ -50,40 +50,40 @@ struct cal_step {
 #define CAL_MEASURE(n)     { .type = CAL_STEP_MEASURE, .value = (n) }
 #define CAL_WAIT(s)        { .type = CAL_STEP_WAIT,    .value = (s) }
 
-/* Une grandeur mesurée, dans l'ordre où parse() remplit out[] */
+/* One measured quantity, in the order parse() fills out[] */
 struct sensor_field {
-    const char *name;           /* "Température" */
-    const char *unit;           /* "°C" ("" si sans unité) */
+    const char *name;           /* "Temperature" */
+    const char *unit;           /* "°C" ("" if unitless) */
 };
 
 /*
- * Profil d'un capteur : tout ce qui lui est propre (trames, checksum,
- * conversion) est dans sensors/<capteur>.c.
+ * Sensor profile: everything specific to a sensor (frames, checksum,
+ * conversion) lives in sensors/<sensor>.c.
  */
 struct sensor_profile {
     const char *name;
-    const char *description;    /* ce que c'est, en une ligne (commande "sensors") */
-    const struct sensor_field *fields;   /* grandeurs mesurées (commande "sensors") */
+    const char *description;    /* what it is, in one line ("sensors" command) */
+    const struct sensor_field *fields;   /* measured quantities ("sensors" command) */
     uint8_t n_fields;
     enum sensor_bus bus;
-    uint16_t i2c_addr;          /* I2C : adresse 7 bits */
-    uint32_t i2c_wait_ms;       /* I2C : délai avant lecture */
-    uint32_t baud;              /* UART : vitesse (8N1) */
-    const char *eol;            /* UART : fin de ligne de la réponse ("\r\n", "\r", "\n") */
-    const char *acq_cmd;        /* commande envoyée à chaque mesure */
+    uint16_t i2c_addr;          /* I2C: 7-bit address */
+    uint32_t i2c_wait_ms;       /* I2C: delay before reading */
+    uint32_t baud;              /* UART: baud rate (8N1) */
+    const char *eol;            /* UART: end of line of the reply ("\r\n", "\r", "\n") */
+    const char *acq_cmd;        /* command sent for each measurement */
     uint32_t acq_period_ms;
     uint32_t acq_timeout_ms;    /* < acq_period_ms */
 
-    /* UART, optionnel : construit la trame complète à envoyer (checksum, eol...).
-     * Retourne sa longueur, 0 si trop longue. NULL = acq_cmd + eol. */
+    /* UART, optional: builds the complete frame to send (checksum, eol...).
+     * Returns its length, 0 if too long. NULL = acq_cmd + eol. */
     size_t (*build_request)(const char *cmd, char *out, size_t size);
 
-    /* Valide (checksum) et convertit la réponse brute, sans eol.
-     * Remplit out[] avec les valeurs physiques (°C, µmol/L, ...).
-     * Retourne le nombre de valeurs (>0) ou un code négatif. */
+    /* Validates (checksum) and converts the raw reply, without eol.
+     * Fills out[] with the physical values (°C, µmol/L, ...).
+     * Returns the number of values (>0) or a negative code. */
     int (*parse)(const char *line, float *out, size_t max);
 
-    /* Étapes de calibration (voir cal_step ci-dessus). NULL = pas de calibration. */
+    /* Calibration steps (see cal_step above). NULL = no calibration. */
     const struct cal_step *cal_steps;
     uint8_t n_cal_steps;
 };
@@ -94,20 +94,20 @@ extern const struct sensor_profile ezo_ec_uart_profile;
 extern const struct sensor_profile trilux_profile;
 
 /*
- * Table des capteurs acquis par "start" : LE SEUL ENDROIT À MODIFIER.
+ * Table of the sensors acquired by "start": THE ONLY PLACE TO EDIT.
  *
- * Changer de capteur  : remplacer sa ligne.
- * Ajouter un capteur  : écrire sensors/<capteur>.c (compilé automatiquement),
- *                       ajouter son extern ci-dessus et une ligne À LA FIN ici.
+ * Change a sensor : replace its line.
+ * Add a sensor    : write sensors/<sensor>.c (built automatically),
+ *                   add its extern above and a line AT THE END here.
  *
- * L'ordre = numéro du capteur stocké dans chaque mesure de la carte SD :
- * ajouter à la fin, sinon les anciennes mesures changent de capteur.
- * Un seul capteur par voie série (et par adresse I2C) : un doublon est
- * signalé au démarrage et ignoré. Un thread d'acquisition est créé par ligne.
+ * The order = sensor number stored in every measurement on the SD card:
+ * append at the end, otherwise older measurements point to the wrong sensor.
+ * One sensor per serial port (and per I2C address): a duplicate is
+ * reported at boot and ignored. One acquisition thread is created per line.
  */
 static const struct sensor_profile *const sensors[] = {
     &rinko_ft_profile,          /* 0 : RS232 */
-    &ezo_ec_uart_profile,       /* 1 : UART_A ; version I2C : &ezo_ec_profile */
+    &ezo_ec_uart_profile,       /* 1 : UART_A ; I2C version: &ezo_ec_profile */
     
 };
 #define N_SENSORS ((int)ARRAY_SIZE(sensors))

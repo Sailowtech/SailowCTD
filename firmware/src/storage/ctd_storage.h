@@ -1,7 +1,7 @@
 /*
- * ctd_storage.h - Stockage append-only minimal sur carte microSD (sans thread)
- * Fichier binaire CTD_STORAGE_FILE : une suite de struct ctd_rec (16 octets).
- * Test : ctd_storage_write() depuis main, ctd_storage_dump() pour relire sur le PC.
+ * ctd_storage.h - Minimal append-only storage on a microSD card (no thread)
+ * Binary file CTD_STORAGE_FILE: a sequence of struct ctd_rec (16 bytes).
+ * Test: ctd_storage_write() from main, ctd_storage_dump() to read it back on the PC.
  */
 #ifndef CTD_STORAGE_H_
 #define CTD_STORAGE_H_
@@ -11,45 +11,45 @@
 
 #include "../protocols/report.h"
 
-/* Point de montage (disk-name "SD" du devicetree) et fichier de mesures */
+/* Mount point (devicetree disk-name "SD") and measurement file */
 #define CTD_STORAGE_MOUNT    "/SD:"
 #define CTD_STORAGE_FILE     CTD_STORAGE_MOUNT "/CTD.BIN"
 
 #define CTD_MAGIC            0x4354u /* "CT" */
 
-/* id = (champ << 8) | capteur  (capteur = index dans sensors[], champ = n° de la valeur) */
+/* id = (field << 8) | sensor  (sensor = index in sensors[], field = value number) */
 #define CTD_ID(sensor, field)  ((uint16_t)(((field) << 8) | (sensor)))
 #define CTD_ID_SENSOR(id)      ((id) & 0xFF)
 #define CTD_ID_FIELD(id)       ((id) >> 8)
 
-/* Un enregistrement : 16 octets */
+/* One record: 16 bytes */
 struct ctd_rec {
 	uint16_t magic;   /* CTD_MAGIC */
-	uint16_t id;      /* CTD_ID(capteur, champ) */
+	uint16_t id;      /* CTD_ID(sensor, field) */
 	uint32_t t_ms;    /* timestamp */
-	int32_t  value;   /* la valeur a stocker */
-	uint32_t crc;     /* CRC32 de magic + id + t_ms + value */
+	int32_t  value;   /* the value to store */
+	uint32_t crc;     /* CRC32 of magic + id + t_ms + value */
 };
 
-/** Monte la carte et ouvre le fichier. erase_all = true : vide le fichier. */
+/** Mounts the card and opens the file. erase_all = true: empties the file. */
 int ctd_storage_init(bool erase_all);
 
-/** Ajoute une valeur a la suite. 0 si OK, -ENOSPC si carte pleine, -ENODEV sans carte. */
+/** Appends a value. 0 on success, -ENOSPC if the card is full, -ENODEV without a card. */
 int ctd_storage_write(uint16_t id, uint32_t t_ms, int32_t value);
 
-/** Lit l'enregistrement idx. 0 OK, -ENODATA au-dela de la fin, -EBADMSG CRC invalide. */
+/** Reads record idx. 0 on success, -ENODATA past the end, -EBADMSG on a bad CRC. */
 int ctd_storage_read(uint32_t idx, struct ctd_rec *out);
 
-/** Nombre d'enregistrements ecrits. */
+/** Number of records written. */
 uint32_t ctd_storage_count(void);
 
-/** Affiche tous les enregistrements sur la console (printk). */
+/** Prints every record through out (console or BLE). */
 void ctd_storage_dump(report_out_t out);
 
-/** Vide le fichier de mesures. 0 si OK. */
+/** Empties the measurement file. 0 on success. */
 int ctd_storage_erase(void);
 
-/** Affiche l'etat de la carte SD (commande "status"). */
+/** Prints the SD card state ("status" command). */
 void ctd_storage_print_status(report_out_t out);
 
 #endif /* CTD_STORAGE_H_ */

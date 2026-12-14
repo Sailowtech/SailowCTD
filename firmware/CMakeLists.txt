@@ -16,9 +16,9 @@ target_sources(app PRIVATE
     src/storage/ctd_storage.c
 )
 
-# Capteurs : tous les fichiers de src/sensors/ sont compilés, un nouveau
-# capteur n'a rien à ajouter ici (CONFIGURE_DEPENDS : relance CMake tout seul
-# quand un fichier y est ajouté ou retiré). Ceux qui ne sont pas dans
-# sensors[] (sensor_profile.h) ne font que prendre un peu de flash.
+# Sensors: every file in src/sensors/ is built, so a new sensor needs
+# nothing added here (CONFIGURE_DEPENDS: CMake reruns by itself when a file
+# is added or removed there). Those not listed in sensors[]
+# (sensor_profile.h) only take up a little flash.
 file(GLOB SENSOR_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/sensors/*.c)
 target_sources(app PRIVATE ${SENSOR_SOURCES})

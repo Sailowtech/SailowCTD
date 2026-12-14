@@ -1,24 +1,24 @@
 /*
- * Profil capteur : Chelsea TriLux (fluoromètre 3 canaux), UART RS232, 9600 8N1.
+ * Sensor profile: Chelsea TriLux (3-channel fluorometer), UART RS232, 9600 8N1.
  *
- * Le TriLux mesure en continu et envoie une ligne par seconde, sans qu'on
- * lui demande rien (« écoute seule ») :
+ * The TriLux measures continuously and sends one line per second without
+ * being asked ("listen only"):
  *
- * RÉPONSE   "012.31, 006.10, 004.32\r\n"
- *              |       |       └ canal 2
- *              |       └ canal 1
- *              └ canal 0
+ * REPLY     "012.31, 006.10, 004.32\r\n"
+ *              |       |       └ channel 2
+ *              |       └ channel 1
+ *              └ channel 0
  *
- * Pas de checksum, valeurs déjà en décimal : pas de conversion à faire.
+ * No checksum, values already in decimal: no conversion needed.
  *
- * Canaux selon la référence du capteur (à adapter) :
- *   2125-022 : Chl-a, R-phycoérythrine, phycocyanine
- *   2125-050 : Chl-a, néphélomètre,     R-phycoérythrine
- *   2125-051 : Chl-a, néphélomètre,     phycocyanine
- * Unités : Chl-a en ug/L, néphélomètre en FTU, phycobilines en ug/L équiv. Chl-a.
+ * Channels depend on the sensor part number (adapt as needed):
+ *   2125-022 : Chl-a, R-phycoerythrin, phycocyanin
+ *   2125-050 : Chl-a, nephelometer,    R-phycoerythrin
+ *   2125-051 : Chl-a, nephelometer,    phycocyanin
+ * Units: Chl-a in ug/L, nephelometer in FTU, phycobilins in ug/L Chl-a equivalent.
  *
- * Pour un autre capteur : copier ce fichier, puis adapter les 3 parties :
- *   1. RÉGLAGES   2. RÉPONSE   3. PROFIL
+ * For another sensor: copy this file, then adapt its 3 parts:
+ *   1. SETTINGS   2. REPLY   3. PROFILE
  */
 #include "sensor_profile.h"
 
@@ -29,34 +29,34 @@
 #include <stdbool.h>
 
 /* ================================================================== */
-/* 1. RÉGLAGES                                                        */
+/* 1. SETTINGS                                                        */
 /* ================================================================== */
 
-/* Les valeurs que parse() donne à acquisition.c, dans l'ordre de la ligne */
+/* The values parse() hands to acquisition.c, in the order of the line */
 #define OUT_CHANNEL_0   0
 #define OUT_CHANNEL_1   1
 #define OUT_CHANNEL_2   2
 #define OUT_COUNT       3
 
-/* Une valeur complète a toujours 3 chiffres avant le point : "012.31" */
+/* A complete value always has 3 digits before the point: "012.31" */
 #define DIGITS_BEFORE_POINT   3
 
 /* ================================================================== */
-/* 2. RÉPONSE : "012.31, 006.10, 004.32" -> 3 nombres                 */
+/* 2. REPLY: "012.31, 006.10, 004.32" -> 3 numbers                    */
 /* ================================================================== */
 
 /*
- * Si on commence à écouter au milieu d'une ligne, la première valeur est
- * coupée ("2.31" au lieu de "012.31"). On la reconnaît car elle n'a pas
- * 3 chiffres avant le point : on rejette alors toute la ligne.
+ * If we start listening in the middle of a line, the first value is cut
+ * ("2.31" instead of "012.31"). It is recognised because it does not have
+ * 3 digits before the point: the whole line is then rejected.
  */
 static bool is_complete_value(const char *text)
 {
     while (*text == ' ') {
-        text++;                           /* saute les espaces */
+        text++;                           /* skip spaces */
     }
     if (*text == '-' || *text == '+') {
-        text++;                           /* saute le signe */
+        text++;                           /* skip the sign */
     }
     for (int i = 0; i < DIGITS_BEFORE_POINT; i++) {
         if (!isdigit((unsigned char)text[i])) {
@@ -74,54 +74,54 @@ static int parse(const char *reply, float *out, size_t max)
     if (max < OUT_COUNT || strlen(reply) >= sizeof(text)) {
         return -EBADMSG;
     }
-    strcpy(text, reply);                  /* strtok_r modifie le texte : on travaille sur une copie */
+    strcpy(text, reply);                  /* strtok_r modifies the text: work on a copy */
 
-    /* On découpe à chaque virgule et on convertit chaque morceau */
+    /* Split at each comma and convert each piece */
     char *save;
 
     for (char *piece = strtok_r(text, ",", &save); piece; piece = strtok_r(NULL, ",", &save)) {
         char *end;
 
         if (count >= OUT_COUNT || !is_complete_value(piece)) {
-            return -EBADMSG;              /* trop de valeurs, ou valeur coupée */
+            return -EBADMSG;              /* too many values, or a cut value */
         }
-        out[count] = strtof(piece, &end); /* texte -> nombre décimal (ignore les espaces) */
+        out[count] = strtof(piece, &end); /* text -> decimal number (skips spaces) */
         while (*end == ' ') {
-            end++;                        /* espaces après le nombre : autorisés */
+            end++;                        /* spaces after the number: allowed */
         }
         if (*end != '\0') {
-            return -EBADMSG;              /* caractères en trop */
+            return -EBADMSG;              /* extra characters */
         }
         count++;
     }
-    return (count == OUT_COUNT) ? count : -EBADMSG;   /* pas assez de valeurs = erreur */
+    return (count == OUT_COUNT) ? count : -EBADMSG;   /* not enough values = error */
 }
 
 /* ================================================================== */
-/* 3. PROFIL                                                          */
+/* 3. PROFILE                                                         */
 /* ================================================================== */
 
-/* Pas de calibration par la liaison série : .cal_steps reste vide (NULL).
- * Même principe que ezo.c si besoin : CAL_MESSAGE / CAL_MEASURE / CAL_WAIT. */
+/* No calibration over the serial link: .cal_steps stays empty (NULL).
+ * If needed, same approach as ezo.c: CAL_MESSAGE / CAL_MEASURE / CAL_WAIT. */
 
-/* Grandeurs mesurées, dans l'ordre de parse() (commande "sensors") */
+/* Measured quantities, in parse() order ("sensors" command) */
 static const struct sensor_field fields[OUT_COUNT] = {
-    { "Canal 0 (Chl-a)", "µg/L" },
-    { "Canal 1", "" },
-    { "Canal 2", "" },
+    { "Channel 0 (Chl-a)", "µg/L" },
+    { "Channel 1", "" },
+    { "Channel 2", "" },
 };
 
 const struct sensor_profile trilux_profile = {
     .name = "TriLux",
-    .description = "Fluorimètre 3 canaux (Chelsea TriLux) : chlorophylle a et phycobilines / turbidité",
+    .description = "3-channel fluorometer (Chelsea TriLux): chlorophyll a and phycobilins / turbidity",
     .fields = fields,
     .n_fields = OUT_COUNT,
-    .bus = SENSOR_BUS_UART_A,        /* RS-232 : passer par un MAX3232 externe, ou RS232 si libre */
+    .bus = SENSOR_BUS_UART_A,        /* RS-232: go through an external MAX3232, or use RS232 if free */
     .baud = 9600,
     .eol = "\r\n",
-    .acq_cmd = "",                   /* écoute seule : rien n'est envoyé */
-    .acq_period_ms = 3000,           /* le capteur sort 1 ligne/s ; on en garde 1 sur 3 */
-    .acq_timeout_ms = 2500,          /* > 1 s : on attend la prochaine ligne complète */
+    .acq_cmd = "",                   /* listen only: nothing is sent */
+    .acq_period_ms = 3000,           /* the sensor outputs 1 line/s; we keep 1 in 3 */
+    .acq_timeout_ms = 2500,          /* > 1 s: wait for the next complete line */
     .build_request = NULL,
     .parse = parse,
 };
