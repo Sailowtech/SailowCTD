@@ -14,7 +14,7 @@ Project carried out with the SENSE lab (EPFL) and the Sailowtech association.
 | `hardware/` | KiCad project of the PCB (schematic, layout, Gerbers, BOM, placement files) |
 | `firmware/` | Zephyr application for the board (nRF Connect SDK v3.4.0) |
 | `ctd_interface.html` | Web interface (Web Serial): calibration, acquisition, live data, SD readback |
-| `docs/` | Datasheets, block diagram and project documents |
+| `docs/` | Block diagram, MCU comparison, board pictures and project documents |
 
 ## Hardware
 
@@ -27,6 +27,14 @@ Project carried out with the SENSE lab (EPFL) and the Sailowtech association.
 | microSD socket (SPI) | Data storage |
 | DS3231 header | Real-time clock (not used by the firmware yet) |
 | USB-C, JST GH connectors, SWD header | Console / web interface, locking sensor connectors, programming |
+
+Datasheets (from the manufacturers, not copied into this repository):
+
+- [ISP1807 module (Insight SiP)](https://insightsip.com/bluetooth-modules/isp1807/)
+- [TPS629210 buck converter (TI)](https://www.ti.com/lit/ds/symlink/tps629210.pdf)
+- [MAX3232 RS-232 transceiver (TI)](https://www.ti.com/lit/ds/symlink/max3232.pdf)
+- [SC16IS752 / SC16IS762 dual UART bridge (NXP)](https://www.nxp.com/docs/en/data-sheet/SC16IS752_SC16IS762.pdf)
+- [DS3231 precision RTC breakout (Adafruit)](https://learn.adafruit.com/adafruit-ds3231-precision-rtc-breakout)
 
 Sensor ports on the board:
 
@@ -156,3 +164,12 @@ raw commands are disabled. The page (in French) has two tabs:
   notes) before an acquisition, and none is written to the SD card. Planned together with the
   DS3231 support, in the "session start" record.
 - **Phase 2:** connected mode with the Sailowtech weather station and validation against a reference CTD.
+
+## License
+
+- Firmware, web interface and other software: [MIT](LICENSE)
+- Hardware design files in `hardware/`: [CERN-OHL-S-2.0](hardware/LICENSE)
+  (CERN Open Hardware Licence v2, strongly reciprocal)
+
+Third-party KiCad symbols and footprints in `hardware/*/Librairy/` come from Ultra Librarian
+and remain under their provider's terms.
