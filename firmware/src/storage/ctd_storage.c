@@ -1,9 +1,9 @@
 /*
- * ctd_storage.c - Stockage append-only minimal sur carte microSD (sans thread)
+ * ctd_storage.c - Minimal append-only storage on a microSD card (no thread)
  *
- * Les enregistrements (struct ctd_rec, 16 octets) sont ecrits a la suite
- * dans CTD_STORAGE_FILE (FAT). L'enregistrement i est a l'offset i * 16.
- * Le fichier peut aussi etre relu sur PC en retirant la carte.
+ * Records (struct ctd_rec, 16 bytes) are written one after another
+ * to CTD_STORAGE_FILE (FAT). Record i is at offset i * 16.
+ * The file can also be read on a PC by removing the card.
  */
 #include "ctd_storage.h"
 
@@ -26,7 +26,7 @@ static struct fs_mount_t mnt = {
 
 static struct fs_file_t file;
 static bool ready;
-static uint32_t next_rec;   /* nombre d'enregistrements = prochain emplacement libre */
+static uint32_t next_rec;   /* number of records = next free slot */
 
 static K_MUTEX_DEFINE(st_lock);
 
@@ -35,7 +35,7 @@ static uint32_t rec_crc(const struct ctd_rec *r)
 	return crc32_ieee((const uint8_t *)r, offsetof(struct ctd_rec, crc));
 }
 
-static int init_err = -EAGAIN;   /* resultat de ctd_storage_init() (commande status) */
+static int init_err = -EAGAIN;   /* result of ctd_storage_init() (status command) */
 
 static int storage_open(bool erase_all)
 {
@@ -46,20 +46,20 @@ static int storage_open(bool erase_all)
 
 	rc = fs_mount(&mnt);
 	if (rc) {
-		printk("! carte SD: montage impossible (%d), carte absente ou non FAT ?\n", rc);
+		printk("! SD card: mount failed (%d), card missing or not FAT?\n", rc);
 		return rc;
 	}
 
 	rc = fs_open(&file, CTD_STORAGE_FILE, FS_O_CREATE | FS_O_RDWR);
 	if (rc) {
-		printk("! carte SD: ouverture %s: %d\n", CTD_STORAGE_FILE, rc);
+		printk("! SD card: opening %s: %d\n", CTD_STORAGE_FILE, rc);
 		return rc;
 	}
 
 	if (erase_all) {
 		rc = fs_truncate(&file, 0);
 		if (rc) {
-			printk("! carte SD: effacement: %d\n", rc);
+			printk("! SD card: erasing: %d\n", rc);
 			return rc;
 		}
 	}
@@ -68,10 +68,10 @@ static int storage_open(bool erase_all)
 	if (rc) {
 		return rc;
 	}
-	/* Un enregistrement incomplet en fin de fichier (coupure) est ignore et ecrase */
+	/* An incomplete record at the end of the file (power loss) is ignored and overwritten */
 	next_rec = st.size / REC_SIZE;
 	ready = true;
-	printk("Stockage: %u enregistrements dans %s\n", next_rec, CTD_STORAGE_FILE);
+	printk("Storage: %u records in %s\n", next_rec, CTD_STORAGE_FILE);
 	return 0;
 }
 
@@ -80,7 +80,7 @@ int ctd_storage_write(uint16_t id, uint32_t t_ms, int32_t value)
 	struct ctd_rec r = {
 		.magic = CTD_MAGIC,
 		.id = id,
-		.t_ms = t_ms,          /* heure de l'acquisition, pas de l'ecriture */
+		.t_ms = t_ms,          /* time of the acquisition, not of the write */
 		.value = value,
 	};
 	int rc;
@@ -100,7 +100,7 @@ int ctd_storage_write(uint16_t id, uint32_t t_ms, int32_t value)
 		rc = (n == REC_SIZE) ? 0 : (n < 0 ? (int)n : -ENOSPC);
 	}
 	if (rc == 0) {
-		rc = fs_sync(&file);    /* donnee sur la carte, meme si coupure ensuite */
+		rc = fs_sync(&file);    /* data is on the card, even if power is lost right after */
 	}
 	if (rc == 0) {
 		next_rec++;
@@ -150,7 +150,7 @@ void ctd_storage_dump(report_out_t out)
 	struct ctd_rec r;
 	uint32_t count = next_rec;
 
-	out("--- dump: %u enregistrement(s) ---\n", count);
+	out("--- dump: %u record(s) ---\n", count);
 	for (uint32_t i = 0; i < count; i++) {
 		int rc = ctd_storage_read(i, &r);
 
@@ -158,10 +158,10 @@ void ctd_storage_dump(report_out_t out)
 			out("%u: s=%u f=%u t=%u ms value=%d\n", i, CTD_ID_SENSOR(r.id),
 			    CTD_ID_FIELD(r.id), r.t_ms, r.value);
 		} else {
-			out("%u: erreur %d\n", i, rc);
+			out("%u: error %d\n", i, rc);
 		}
 	}
-	out("--- fin ---\n");
+	out("--- end ---\n");
 }
 
 int ctd_storage_erase(void)
@@ -192,12 +192,12 @@ int ctd_storage_init(bool erase_all)
 
 void ctd_storage_print_status(report_out_t out)
 {
-	out("Carte SD       : ");
+	out("SD card        : ");
 	if (ready) {
-		out("OK, %u enregistrement(s) dans %s\n", next_rec, CTD_STORAGE_FILE);
+		out("OK, %u record(s) in %s\n", next_rec, CTD_STORAGE_FILE);
 	} else if (init_err == -EAGAIN) {
-		out("pas encore initialisee\n");
+		out("not initialised yet\n");
 	} else {
-		out("ERREUR %d (carte absente, non FAT, ou probleme SPI)\n", init_err);
+		out("ERROR %d (card missing, not FAT, or SPI problem)\n", init_err);
 	}
 }

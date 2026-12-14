@@ -1,4 +1,4 @@
-# Sonde CTD : module Insight SiP ISP1807-LR (nRF52840 QIAA)
+# CTD probe: Insight SiP ISP1807-LR module (nRF52840 QIAA)
 
 config BOARD_CTD
 	select SOC_NRF52840_QIAA

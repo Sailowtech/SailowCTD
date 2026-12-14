@@ -1,15 +1,15 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sonde CTD</title>
+<title>CTD probe</title>
 <!--
-  Interface de la sonde CTD par USB (Web Serial) ou Bluetooth (Web Bluetooth,
-  Nordic UART Service). Ouvrir ce fichier dans Chrome ou Edge (Firefox et
-  Safari n'ont ni l'un ni l'autre ; sur Android, Chrome n'a que le Bluetooth).
-  Rien à installer : la page parle directement à la carte.
-  En Bluetooth, la calibration et la commande brute ne sont pas disponibles.
+  CTD probe interface over USB (Web Serial) or Bluetooth (Web Bluetooth,
+  Nordic UART Service). Open this file in Chrome or Edge (Firefox and
+  Safari support neither; on Android, Chrome only has Bluetooth).
+  Nothing to install: the page talks directly to the board.
+  Over Bluetooth, calibration and the raw command are not available.
 -->
 <style>
   :root {
@@ -153,7 +153,7 @@
   .card h2 .right { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 500; }
   .hint { color: var(--text-secondary); font-size: 12.5px; margin: 6px 0 0; }
 
-  /* État */
+  /* Status */
   .status-row { display: grid; grid-template-columns: 18px 92px 1fr; gap: 6px; padding: 5px 0; align-items: start; }
   .status-row + .status-row { border-top: 1px solid var(--grid); }
   .status-row .ic { font-weight: 700; text-align: center; }
@@ -186,7 +186,7 @@
   .prompt.show { display: block; }
   .prompt p { margin: 0 0 8px; }
 
-  /* Mesures */
+  /* Measurements */
   .sensor + .sensor { margin-top: 14px; }
   .sensor-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
   .sensor-head h3 { margin: 0; font-size: 15px; }
@@ -218,7 +218,7 @@
   }
   .empty { color: var(--text-secondary); padding: 6px 0; }
 
-  /* Enregistrements */
+  /* Records */
   .table-wrap { max-height: 260px; overflow: auto; border: 1px solid var(--grid); border-radius: 8px; margin-top: 10px; }
   table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 13px; }
   th, td { padding: 5px 10px; text-align: left; border-bottom: 1px solid var(--grid); white-space: nowrap; }
@@ -250,14 +250,14 @@
 <body>
 
 <header>
-  <h1>Sonde CTD</h1>
-  <div class="conn"><span id="connDot" class="dot"></span><span id="connText">Non connectée</span></div>
+  <h1>CTD probe</h1>
+  <div class="conn"><span id="connDot" class="dot"></span><span id="connText">Not connected</span></div>
   <nav class="tabs" role="tablist">
-    <button role="tab" class="tab active" data-view="viewDash" aria-selected="true">Tableau de bord</button>
-    <button role="tab" class="tab" data-view="viewSensors" aria-selected="false">Capteurs <span id="sensorCount" class="count"></span></button>
+    <button role="tab" class="tab active" data-view="viewDash" aria-selected="true">Dashboard</button>
+    <button role="tab" class="tab" data-view="viewSensors" aria-selected="false">Sensors <span id="sensorCount" class="count"></span></button>
   </nav>
   <div class="spacer"></div>
-  <button id="btnConnect" class="primary">Connecter (USB)</button>
+  <button id="btnConnect" class="primary">Connect (USB)</button>
   <button id="btnBle" class="primary">Bluetooth</button>
 </header>
 
@@ -266,16 +266,16 @@
 <main id="viewDash">
   <div class="col">
     <section class="card">
-      <h2>État <span class="right"><button id="btnStatus" disabled>Actualiser</button></span></h2>
-      <div id="status"><div class="status-empty">Connecte la carte pour voir son état.</div></div>
+      <h2>Status <span class="right"><button id="btnStatus" disabled>Refresh</button></span></h2>
+      <div id="status"><div class="status-empty">Connect the board to see its status.</div></div>
     </section>
 
     <section class="card">
       <h2>Acquisition</h2>
       <div class="duration">
-        <label for="duration">Durée</label>
+        <label for="duration">Duration</label>
         <input id="duration" type="number" min="1" max="86400" step="1" value="10" disabled>
-        <select id="durUnit" disabled title="Unité">
+        <select id="durUnit" disabled title="Unit">
           <option value="1">s</option>
           <option value="60">min</option>
           <option value="3600">h</option>
@@ -288,61 +288,61 @@
         </div>
       </div>
       <div class="btns">
-        <button id="btnStart" class="primary" disabled>▶ Démarrer</button>
-        <button id="btnStop" class="danger" disabled>■ Arrêter</button>
-        <button id="btnRead" disabled>Lire les mesures</button>
-        <button id="btnReset" class="danger" disabled>Effacer la carte SD</button>
+        <button id="btnStart" class="primary" disabled>▶ Start</button>
+        <button id="btnStop" class="danger" disabled>■ Stop</button>
+        <button id="btnRead" disabled>Read measurements</button>
+        <button id="btnReset" class="danger" disabled>Erase SD card</button>
       </div>
       <div id="acqBar" class="acq-bar" hidden><div id="acqFill"></div></div>
-      <p id="acqState" class="hint">Choisis une durée (1 s à 24 h), puis Démarrer.</p>
+      <p id="acqState" class="hint">Pick a duration (1 s to 24 h), then Start.</p>
     </section>
 
     <section class="card">
-      <h2>Commande brute</h2>
+      <h2>Raw command</h2>
       <form id="txForm" class="row">
-        <select id="txSensor" disabled title="Capteur"></select>
-        <input id="txText" placeholder="ex. R, C,0, stdo" disabled autocomplete="off">
-        <button id="btnTx" disabled>Envoyer</button>
+        <select id="txSensor" disabled title="Sensor"></select>
+        <input id="txText" placeholder="e.g. R, C,0, stdo" disabled autocomplete="off">
+        <button id="btnTx" disabled>Send</button>
       </form>
-      <p class="hint">Envoie le texte tel quel au capteur (équivaut à <code>tx n texte</code>). La réponse s'affiche dans la console.</p>
-      <p class="hint usb-only" hidden>Disponible seulement en USB.</p>
+      <p class="hint">Sends the text to the sensor as is (same as <code>tx n text</code>). The reply shows in the console.</p>
+      <p class="hint usb-only" hidden>USB only.</p>
     </section>
 
     <section class="card">
       <h2>Calibration</h2>
-      <button id="btnCal" disabled>Lancer la calibration guidée</button>
+      <button id="btnCal" disabled>Start guided calibration</button>
       <div id="prompt" class="prompt">
         <p id="promptText"></p>
         <div class="btns" id="promptBtns"></div>
       </div>
-      <p class="hint">Les consignes et les réponses du capteur s'affichent dans la console.</p>
-      <p class="hint usb-only" hidden>Disponible seulement en USB : la calibration demande des allers-retours avec le capteur.</p>
+      <p class="hint">Instructions and sensor replies show in the console.</p>
+      <p class="hint usb-only" hidden>USB only: calibration needs back-and-forth exchanges with the sensor.</p>
     </section>
   </div>
 
   <div class="col">
     <section class="card">
-      <h2>Mesures en direct <span class="right" id="liveCount"></span></h2>
-      <div id="live"><div class="empty">Aucune mesure pour l'instant. Lance une acquisition.</div></div>
+      <h2>Live measurements <span class="right" id="liveCount"></span></h2>
+      <div id="live"><div class="empty">No measurements yet. Start an acquisition.</div></div>
     </section>
 
     <section class="card">
-      <h2>Mesures enregistrées <span class="right"><button id="btnCsv" disabled>Télécharger en CSV</button></span></h2>
-      <div id="recSummary" class="empty">Clique sur « Lire les mesures » pour récupérer le contenu de la carte SD.</div>
+      <h2>Recorded measurements <span class="right"><button id="btnCsv" disabled>Download CSV</button></span></h2>
+      <div id="recSummary" class="empty">Click "Read measurements" to fetch the contents of the SD card.</div>
       <div class="table-wrap" id="recWrap" hidden>
         <table>
-          <thead><tr><th>#</th><th>Capteur</th><th>Grandeur</th><th>Temps (s)</th><th>Valeur</th></tr></thead>
+          <thead><tr><th>#</th><th>Sensor</th><th>Quantity</th><th>Time (s)</th><th>Value</th></tr></thead>
           <tbody id="recBody"></tbody>
         </table>
       </div>
     </section>
 
     <section class="card">
-      <h2>Console <span class="right"><button id="btnClear">Effacer</button></span></h2>
+      <h2>Console <span class="right"><button id="btnClear">Clear</button></span></h2>
       <pre id="console" aria-live="polite"></pre>
       <form id="consoleForm" class="row">
-        <input id="consoleInput" placeholder="Commande (status, start, read…) — ↑ pour l'historique" disabled autocomplete="off">
-        <button id="btnSend" disabled>Envoyer</button>
+        <input id="consoleInput" placeholder="Command (status, start, read…) — ↑ for history" disabled autocomplete="off">
+        <button id="btnSend" disabled>Send</button>
       </form>
     </section>
   </div>
@@ -350,13 +350,13 @@
 
 <main id="viewSensors" class="single" hidden>
   <div class="view-head">
-    <h2>Capteurs branchés</h2>
+    <h2>Connected sensors</h2>
     <span id="sensorsWhen" class="hint" style="margin:0"></span>
     <div class="spacer"></div>
-    <button id="btnSensors" disabled>Actualiser</button>
+    <button id="btnSensors" disabled>Refresh</button>
   </div>
   <div id="sensorList" class="sensor-grid">
-    <div class="empty">Connecte la carte pour voir la liste des capteurs.</div>
+    <div class="empty">Connect the board to see the sensor list.</div>
   </div>
 </main>
 
@@ -364,50 +364,61 @@
 "use strict";
 
 /* ================================================================== */
-/* Réglages                                                            */
+/* Settings                                                            */
 /* ================================================================== */
 
-const USB_VID = 0x2fe3;          /* VID USB de Zephyr (CDC ACM de la carte) */
-const BAUD = 115200;             /* ignoré par un port USB virtuel */
-const SPARK_POINTS = 120;        /* points gardés par courbe */
+const USB_VID = 0x2fe3;          /* Zephyr USB VID (board CDC ACM) */
+const BAUD = 115200;             /* ignored by a virtual USB port */
+const SPARK_POINTS = 120;        /* points kept per sparkline */
 const CONSOLE_MAX_LINES = 3000;
 
-/* Noms et unités des valeurs, par capteur (ordre de parse() dans sensors/*.c) */
+/* Value names and units, per sensor (parse() order in sensors/*.c) */
 const FIELDS = {
-  "RINKO FT": [["Température", "°C"], ["Oxygène", "µmol/L"]],
-  "EZO-EC":   [["Conductivité", "µS/cm"], ["TDS", "ppm"], ["Salinité", "PSU"], ["Densité", "SG"]],
-  "TriLux":   [["Canal 0", ""], ["Canal 1", ""], ["Canal 2", ""]],
+  "RINKO FT": [["Temperature", "°C"], ["Oxygen", "µmol/L"]],
+  "EZO-EC":   [["Conductivity", "µS/cm"], ["TDS", "ppm"], ["Salinity", "PSU"], ["Specific gravity", "SG"]],
+  "TriLux":   [["Channel 0", ""], ["Channel 1", ""], ["Channel 2", ""]],
 };
 
-/* Codes d'erreur Zephyr les plus courants */
+/* Most common Zephyr error codes */
 const ERRNO = {
-  5: "erreur d'entrée/sortie", 11: "réessayer", 12: "mémoire insuffisante",
-  19: "périphérique absent", 22: "argument invalide", 28: "carte pleine",
-  61: "pas de donnée", 77: "trame invalide", 112: "voie déjà utilisée par un autre capteur",
-  116: "pas de réponse (délai dépassé)",
-  122: "commande trop longue", 140: "annulé",
+  5: "input/output error", 11: "try again", 12: "out of memory",
+  19: "device missing", 22: "invalid argument", 28: "card full",
+  61: "no data", 77: "invalid frame", 112: "channel already used by another sensor",
+  116: "no reply (timed out)",
+  122: "command too long", 140: "cancelled",
 };
 
-const STATUS_KEYS = ["Carte SD", "RTC DS3231", "Capteurs", "Bus I2C", "SC16IS752", "RS232", "UART_A", "UART_B", "GPIO_UART"];
+const STATUS_KEYS = ["SD card", "RTC DS3231", "Sensors", "I2C bus", "SC16IS752", "RS232", "UART_A", "UART_B", "GPIO_UART"];
+/* status keys printed by older (French) firmware */
+const STATUS_ALIASES = { "Carte SD": "SD card", "Capteurs": "Sensors", "Bus I2C": "I2C bus" };
+/* "sensors" keys printed by older (French) firmware */
+const SENSOR_KEY_ALIASES = {
+  voie: "channel", adresse: "address", delai_lecture_ms: "read_delay_ms", vitesse: "baud",
+  etat: "state", periode_ms: "period_ms", frequence: "frequency", requete: "request",
+};
+/* older firmware wrote these words in French */
+function englishWords(t) {
+  return t.replace(/\bERREUR\b/g, "ERROR").replace(/\binconnue\b/g, "unknown");
+}
 
 /* ================================================================== */
-/* État                                                                */
+/* State                                                               */
 /* ================================================================== */
 
 let port = null, reader = null, writer = null;
 let keepReading = false, userClosed = false;
 let rxBuf = "";
-const sensorNames = {};             /* index -> nom, appris depuis "help" */
-const live = {};                    /* nom -> { fields: [{values:[{t,v}]}], err, time } */
-let dump = null;                    /* lecture en cours */
-let records = [];                   /* dernière lecture */
+const sensorNames = {};             /* index -> name, learnt from "help" */
+const live = {};                    /* name -> { fields: [{values:[{t,v}]}], err, time } */
+let dump = null;                    /* read in progress */
+let records = [];                   /* last read */
 let acqRunning = new Set();
 const history = []; let histPos = 0;
 
 const $ = (id) => document.getElementById(id);
 
 /* ================================================================== */
-/* Liaison série                                                       */
+/* Serial link                                                         */
 /* ================================================================== */
 
 const HAS_SERIAL = "serial" in navigator;
@@ -415,16 +426,16 @@ const HAS_BLE = "bluetooth" in navigator;
 
 if (!HAS_SERIAL || !HAS_BLE) {
   $("noSerial").innerHTML = !HAS_SERIAL && !HAS_BLE
-    ? "Ce navigateur ne gère ni Web Serial (USB) ni Web Bluetooth. Ouvre cette page dans <b>Chrome</b> ou <b>Edge</b>."
+    ? "This browser supports neither Web Serial (USB) nor Web Bluetooth. Open this page in <b>Chrome</b> or <b>Edge</b>."
     : !HAS_SERIAL
-      ? "Pas d'USB dans ce navigateur (Web Serial) : connecte-toi en <b>Bluetooth</b>."
+      ? "No USB in this browser (Web Serial): connect over <b>Bluetooth</b>."
       : "";
   $("noSerial").classList.toggle("show", !HAS_SERIAL);
   if (!HAS_SERIAL) $("btnConnect").hidden = true;
   if (!HAS_BLE) $("btnBle").hidden = true;
 }
 
-/* liaison ouverte (USB ou Bluetooth) */
+/* link open (USB or Bluetooth) */
 function linked() { return !!writer || !!ble; }
 
 $("btnConnect").onclick = async () => {
@@ -434,29 +445,29 @@ $("btnConnect").onclick = async () => {
     const p = await navigator.serial.requestPort({ filters: [{ usbVendorId: USB_VID }] });
     await openPort(p);
   } catch (e) {
-    if (e.name !== "NotFoundError") sys("Connexion impossible : " + e.message);
+    if (e.name !== "NotFoundError") sys("Cannot connect: " + e.message);
   }
 };
 
 async function openPort(p) {
   connecting = "usb";
-  setConn("wait", "Connexion…");
+  setConn("wait", "Connecting…");
   try {
     await p.open({ baudRate: BAUD });
   } catch (e) {
-    setConn("off", "Non connectée");
-    sys("Ouverture impossible (" + e.message + "). Le port est peut-être déjà ouvert dans un autre terminal (nRF Terminal, PuTTY…) : ferme-le.");
+    setConn("off", "Not connected");
+    sys("Cannot open the port (" + e.message + "). It may already be open in another terminal (nRF Terminal, PuTTY…): close it.");
     return;
   }
   port = p; userClosed = false;
   writer = port.writable.getWriter();
-  /* DTR actif = « terminal ouvert » : la carte affiche son état et l'aide */
+  /* DTR set = "terminal open": the board prints its status and the help */
   try { await port.setSignals({ dataTerminalReady: true, requestToSend: true }); } catch (_) {}
-  setConn("on", "Connectée");
+  setConn("on", "Connected");
   setEnabled(true);
-  /* liste des capteurs, une fois l'accueil de la carte passé */
+  /* sensor list, once the board's welcome text is through */
   setTimeout(() => { if (writer) send("sensors"); }, 1500);
-  sys("Connectée.");
+  sys("Connected.");
   readLoop();
 }
 
@@ -472,14 +483,14 @@ async function readLoop() {
         onData(decoder.decode(value, { stream: true }));
       }
     } catch (e) {
-      /* carte débranchée ou redémarrée */
+      /* board unplugged or rebooted */
       break;
     } finally {
       reader.releaseLock(); reader = null;
     }
   }
   if (!userClosed) {
-    sys("Liaison perdue (carte redémarrée ou débranchée). Reconnexion automatique dès qu'elle revient…");
+    sys("Link lost (board rebooted or unplugged). Reconnecting automatically as soon as it is back…");
     await disconnect(false);
   }
 }
@@ -491,13 +502,13 @@ async function disconnect(byUser) {
   try { if (writer) { writer.releaseLock(); } } catch (_) {}
   writer = null;
   try { if (p) await p.close(); } catch (_) {}
-  setConn("off", byUser ? "Non connectée" : "En attente de la carte…");
+  setConn("off", byUser ? "Not connected" : "Waiting for the board…");
   setEnabled(false);
   hidePrompt();
-  if (byUser) sys("Déconnectée.");
+  if (byUser) sys("Disconnected.");
 }
 
-/* La carte revient après un redémarrage : on rouvre tout seul */
+/* The board comes back after a reboot: reopen automatically */
 if (HAS_SERIAL) {
   navigator.serial.addEventListener("connect", async (e) => {
     if (!port && !ble && !userClosed) {
@@ -508,16 +519,16 @@ if (HAS_SERIAL) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Bluetooth : Nordic UART Service. La sonde reçoit une commande par    */
-/* écriture sur RX et répond ligne par ligne en notifications sur TX.   */
+/* Bluetooth: Nordic UART Service. The probe receives a command as a   */
+/* write on RX and answers line by line with notifications on TX.      */
 /* ------------------------------------------------------------------ */
 
 const NUS_SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
-const NUS_RX      = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";   /* page -> sonde */
-const NUS_TX      = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";   /* sonde -> page */
+const NUS_RX      = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";   /* page -> probe */
+const NUS_TX      = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";   /* probe -> page */
 
 let ble = null;                /* { device, rx, queue } */
-let connecting = "";           /* "usb" ou "ble" pendant une connexion */
+let connecting = "";           /* "usb" or "ble" while connecting */
 let bleUserClosed = false;
 
 $("btnBle").onclick = async () => {
@@ -530,15 +541,15 @@ $("btnBle").onclick = async () => {
       optionalServices: [NUS_SERVICE],
     });
   } catch (e) {
-    if (e.name !== "NotFoundError") sys("Bluetooth impossible : " + e.message);
-    return;                    /* NotFoundError : fenêtre fermée sans choisir */
+    if (e.name !== "NotFoundError") sys("Bluetooth unavailable: " + e.message);
+    return;                    /* NotFoundError: dialog closed without choosing */
   }
   await bleOpen(device);
 };
 
 async function bleOpen(device) {
   connecting = "ble";
-  setConn("wait", "Connexion Bluetooth…");
+  setConn("wait", "Connecting over Bluetooth…");
   try {
     device.addEventListener("gattserverdisconnected", onBleLost);
     const server = await device.gatt.connect();
@@ -553,15 +564,15 @@ async function bleOpen(device) {
   } catch (e) {
     device.removeEventListener("gattserverdisconnected", onBleLost);
     try { device.gatt.disconnect(); } catch (_) {}
-    setConn("off", "Non connectée");
-    sys("Connexion Bluetooth impossible (" + e.message + "). La sonde est-elle allumée et pas déjà connectée à un téléphone ?");
+    setConn("off", "Not connected");
+    sys("Cannot connect over Bluetooth (" + e.message + "). Is the probe on, and not already connected to a phone?");
     return;
   }
   bleUserClosed = false; rxBuf = "";
-  setConn("on", "Connectée (Bluetooth)");
+  setConn("on", "Connected (Bluetooth)");
   setEnabled(true);
-  sys("Connectée en Bluetooth. Calibration et commande brute : seulement en USB.");
-  /* la sonde les traite dans l'ordre */
+  sys("Connected over Bluetooth. Calibration and raw command: USB only.");
+  /* the probe handles them in order */
   send("status");
   send("sensors");
 }
@@ -570,10 +581,10 @@ function onBleLost() {
   if (!ble) return;
   ble.device.removeEventListener("gattserverdisconnected", onBleLost);
   ble = null;
-  setConn("off", "Non connectée");
+  setConn("off", "Not connected");
   setEnabled(false);
   hidePrompt();
-  sys(bleUserClosed ? "Déconnectée." : "Liaison Bluetooth perdue (sonde éteinte ou trop loin). Clique sur « Bluetooth » pour te reconnecter.");
+  sys(bleUserClosed ? "Disconnected." : "Bluetooth link lost (probe off or too far). Click \"Bluetooth\" to reconnect.");
 }
 
 async function send(line) {
@@ -584,13 +595,13 @@ async function send(line) {
     await writer.write(new TextEncoder().encode(line + "\r"));
     return;
   }
-  if (line.trim() === "") return;           /* Entrée vide : sert seulement à la calibration (USB) */
-  /* une commande = une écriture (la sonde ne recolle pas les morceaux) ;
-   * les écritures Web Bluetooth doivent se suivre, d'où la file */
+  if (line.trim() === "") return;           /* empty Enter: only used by calibration (USB) */
+  /* one command = one write (the probe does not reassemble pieces);
+   * Web Bluetooth writes must not overlap, hence the queue */
   const bytes = new TextEncoder().encode(line + "\n");
   const b = ble;
   b.queue = b.queue.then(() => b.rx.writeValue(bytes))
-    .catch((e) => sys("Envoi Bluetooth impossible : " + e.message));
+    .catch((e) => sys("Bluetooth send failed: " + e.message));
   await b.queue;
 }
 
@@ -598,11 +609,11 @@ function setConn(state, text) {
   const viaBle = !!ble || (state === "wait" && connecting === "ble");
   $("connDot").className = "dot" + (state === "on" ? " on" : state === "wait" ? " wait" : "");
   $("connText").textContent = text;
-  $("btnConnect").textContent = state === "on" ? "Déconnecter" : "Connecter (USB)";
-  $("btnBle").textContent = state === "on" ? "Déconnecter" : "Bluetooth";
+  $("btnConnect").textContent = state === "on" ? "Disconnect" : "Connect (USB)";
+  $("btnBle").textContent = state === "on" ? "Disconnect" : "Bluetooth";
   $("btnConnect").classList.toggle("primary", state !== "on");
   $("btnBle").classList.toggle("primary", state !== "on");
-  /* une seule liaison à la fois : on cache le bouton de l'autre */
+  /* one link at a time: hide the other one's button */
   $("btnConnect").hidden = !HAS_SERIAL || (state !== "off" && viaBle);
   $("btnBle").hidden = !HAS_BLE || (state !== "off" && !viaBle);
 }
@@ -612,7 +623,7 @@ function setEnabled(on) {
                     "btnSend", "txSensor", "txText", "btnTx"]) {
     $(id).disabled = !on;
   }
-  /* calibration et commande brute : USB seulement */
+  /* calibration and raw command: USB only */
   const usbOnly = on && !!ble;
   for (const id of ["btnCal", "txSensor", "txText", "btnTx"]) {
     if (usbOnly) $(id).disabled = true;
@@ -622,7 +633,7 @@ function setEnabled(on) {
 }
 
 /* ================================================================== */
-/* Réception : découpage en lignes et interprétation                   */
+/* Receiving: splitting into lines and parsing                         */
 /* ================================================================== */
 
 function onData(text) {
@@ -637,44 +648,44 @@ function onData(text) {
 }
 
 function handleLine(raw) {
-  /* l'invite "> " précède parfois un message asynchrone (BLE, mesures...) */
+  /* the "> " prompt sometimes precedes an asynchronous message (BLE, measurements...) */
   const line = raw.replace(/^(> )+/, "").replace(/^>$/, "");
   if (line === "") return;
 
   if (dump) { if (handleDump(line)) return; }
   if (sensorBlock) { if (handleSensorLine(line)) return; }
   {
-    const m0 = line.match(/^--- capteurs: (\d+) ---$/);
+    const m0 = line.match(/^--- (?:capteurs|sensors): (\d+) ---$/);
     if (m0) { sensorBlock = []; logLine(line, ""); return; }
   }
 
-  logLine(line, line.startsWith("!") || /erreur -?\d+/.test(line) ? "err" : "");
+  logLine(line, line.startsWith("!") || /(erreur|error) -?\d+/i.test(line) ? "err" : "");
 
   let m;
-  if ((m = line.match(/^(.+?)\s*: (.*)$/)) && STATUS_KEYS.includes(m[1].trim())) {
-    setStatus(m[1].trim(), m[2]);
-  } else if (line.startsWith("=== Sonde CTD ===")) {
+  if ((m = line.match(/^(.+?)\s*: (.*)$/)) && STATUS_KEYS.includes(STATUS_ALIASES[m[1].trim()] || m[1].trim())) {
+    setStatus(STATUS_ALIASES[m[1].trim()] || m[1].trim(), englishWords(m[2]));
+  } else if (line.startsWith("=== CTD probe ===") || line.startsWith("=== Sonde CTD ===")) {
     statusRows.clear();
-  } else if ((m = line.match(/envoie un texte brut au capteur n :(.*)$/))) {
+  } else if ((m = line.match(/(?:sends raw text to sensor n:|envoie un texte brut au capteur n :)(.*)$/))) {
     learnSensors(m[1]);
   } else if ((m = line.match(/^--- dump: (\d+)/))) {
     dump = { expected: +m[1], rows: [], errors: 0 };
-    $("recSummary").textContent = "Lecture de " + m[1] + " enregistrement(s)…";
-  } else if ((m = line.match(/^! (.+?): erreur (-?\d+)$/))) {
+    $("recSummary").textContent = "Reading " + m[1] + " record(s)…";
+  } else if ((m = line.match(/^! (.+?): (?:erreur|error) (-?\d+)$/))) {
     liveError(m[1], +m[2]);
-  } else if ((m = line.match(/^Acquisition lancee pour (\d+) s$/))) {
+  } else if ((m = line.match(/^Acquisition (?:started for|lancee pour) (\d+) s$/))) {
     acqStarted(+m[1]);
-  } else if ((m = line.match(/^Acquisition (terminee|arretee) \((.+)\)$/))) {
-    acqFinished(m[2], m[1] === "arretee");
-  } else if (line.startsWith("! acquisition deja en cours")) {
-    if (!acq.running) acqStarted(0);       /* lancée ailleurs (Bluetooth...) : durée inconnue */
-  } else if (line === "Memoire videe") {
+  } else if ((m = line.match(/^Acquisition (finished|stopped|terminee|arretee) \((.+)\)$/))) {
+    acqFinished(m[2], m[1] === "stopped" || m[1] === "arretee");
+  } else if (line.startsWith("! acquisition already running") || line.startsWith("! acquisition deja en cours")) {
+    if (!acq.running) acqStarted(0);       /* started elsewhere (Bluetooth...): duration unknown */
+  } else if (line === "Memory cleared" || line === "Memoire videe") {
     records = []; renderRecords();
-    $("recSummary").textContent = "Carte SD effacée.";
+    $("recSummary").textContent = "SD card erased.";
   } else if ((m = line.match(/^([^\s:!>*][^:!>*]*): ((?:\s*-?\d+\.\d{3})+)\s*$/))) {
-    /* "EZO-EC: 0.000 0.000 0.000 1.000" (et pas "   mesure 1/3 : ..." de la calibration) */
+    /* "EZO-EC: 0.000 0.000 0.000 1.000" (and not the calibration's "   reading 1/3: ...") */
     liveValues(m[1].trim(), m[2].trim().split(/\s+/).map(Number));
-  } else if (line.startsWith("=== Fin ===")) {
+  } else if (line.startsWith("=== End ===") || line.startsWith("=== Fin ===")) {
     hidePrompt();
   }
 }
@@ -684,30 +695,30 @@ function handleDump(line) {
   if ((m = line.match(/^(\d+): s=(\d+) f=(\d+) t=(\d+) ms value=(-?\d+)$/))) {
     dump.rows.push({ idx: +m[1], s: +m[2], f: +m[3], t: +m[4], v: +m[5] / 1000 });
     if (dump.rows.length % 200 === 0) {
-      $("recSummary").textContent = "Lecture… " + dump.rows.length + " / " + dump.expected;
+      $("recSummary").textContent = "Reading… " + dump.rows.length + " / " + dump.expected;
     }
-    return true;                  /* pas affiché dans la console : trop de lignes */
+    return true;                  /* not shown in the console: too many lines */
   }
-  if ((m = line.match(/^(\d+): erreur (-?\d+)$/))) { dump.errors++; return true; }
-  if (line.startsWith("--- fin ---")) {
+  if ((m = line.match(/^(\d+): (?:erreur|error) (-?\d+)$/))) { dump.errors++; return true; }
+  if (line.startsWith("--- end ---") || line.startsWith("--- fin ---")) {
     records = dump.rows;
     const errs = dump.errors;
     dump = null;
-    logLine("(" + records.length + " enregistrement(s) lus" + (errs ? ", " + errs + " illisible(s)" : "") + ")", "sys");
+    logLine("(" + records.length + " record(s) read" + (errs ? ", " + errs + " unreadable" : "") + ")", "sys");
     renderRecords(errs);
     return true;
   }
   return false;
 }
 
-/* Questions de la calibration : la ligne n'est pas terminée par \n */
+/* Calibration questions: the line does not end with \n */
 function checkPrompt(partial) {
   const p = partial.replace(/^(> )+/, "");
-  if (/\(o\/n\) $/.test(p)) {
-    showPrompt(p.replace(/\s*\(o\/n\) $/, ""), [["Oui", "o", "primary"], ["Non", "n", ""]]);
-  } else if (/\[Entree = continuer, q = annuler\] $/.test(p)) {
-    showPrompt("Suis la consigne affichée dans la console, puis continue.",
-               [["Continuer", "", "primary"], ["Annuler", "q", "danger"]]);
+  if (/\([oy]\/n\) $/.test(p)) {
+    showPrompt(p.replace(/\s*\([oy]\/n\) $/, ""), [["Yes", "y", "primary"], ["No", "n", ""]]);
+  } else if (/\[(Entree = continuer, q = annuler|Enter = continue, q = cancel)\] $/.test(p)) {
+    showPrompt("Follow the instruction shown in the console, then continue.",
+               [["Continue", "", "primary"], ["Cancel", "q", "danger"]]);
   }
 }
 
@@ -725,14 +736,14 @@ function showPrompt(text, buttons) {
 function hidePrompt() { $("prompt").classList.remove("show"); }
 
 /* ================================================================== */
-/* État de la carte                                                    */
+/* Board status                                                        */
 /* ================================================================== */
 
 const statusRows = new Map();
 
 function setStatus(key, text) {
   let cls = "st-idle", icon = "–";
-  if (key === "Capteurs") {
+  if (key === "Sensors") {
     /* "1/2 branche(s)  <- RINKO FT absent, EZO-EC OK" */
     const m = text.match(/^(\d+)\/(\d+)[^<]*(?:<-\s*(.*))?$/);
     if (m) {
@@ -741,26 +752,26 @@ function setStatus(key, text) {
       else if (ok === n) { cls = "st-ok"; icon = "✓"; }
       else if (ok === 0) { cls = "st-err"; icon = "✕"; }
       else { cls = "st-warn"; icon = "!"; }
-      const list = (m[3] || "").replace(/ OK\b/g, " ✓ branché").replace(/ absent\b/g, " ✕ ne répond pas")
-                               .replace(/ inconnue\b/g, " ? non testé");
-      text = (n === 0 ? "aucun capteur configuré" : ok + " sur " + n + " répond" + (ok > 1 ? "ent" : ""))
+      const list = (m[3] || "").replace(/ OK\b/g, " ✓ connected").replace(/ absent\b/g, " ✕ not answering")
+                               .replace(/ unknown\b/g, " ? not tested");
+      text = (n === 0 ? "no sensor configured" : ok + " of " + n + " answer" + (ok === 1 ? "s" : ""))
            + (list ? " · " + list : "");
     }
-  } else if (/aucun capteur configure/.test(text)) {
-    /* voie qui marche, mais rien n'est prévu dessus */
-    text = text.replace(/\s*<-\s*aucun capteur configure/, " · aucun capteur configuré");
-  } else if (/^OK, heure non reglee/.test(text)) {
-    /* horloge présente, mais heure pas (encore) réglée */
+  } else if (/no sensor configured|aucun capteur configure/.test(text)) {
+    /* working channel, but nothing assigned to it */
+    text = text.replace(/\s*<-\s*(no sensor configured|aucun capteur configure)/, " · no sensor configured");
+  } else if (/^OK, (time not set|heure non reglee)/.test(text)) {
+    /* clock present, but time not set (yet) */
     cls = "st-warn"; icon = "!";
-    text = "présente · heure non réglée (jamais réglée, ou perdue faute de pile)";
+    text = "present · time not set (never set, or lost for lack of a coin cell)";
   } else if (/^OK/.test(text)) {
-    const missing = /\((absent|ERREUR[^)]*|inconnue)\)/.test(text);
+    const missing = /\((absent|ERROR[^)]*|unknown|ignored[^)]*)\)/.test(text);
     cls = missing ? "st-warn" : "st-ok"; icon = missing ? "!" : "✓";
-    text = text.replace(/\(OK\)/g, "(branché)").replace(/\(absent\)/g, "(ne répond pas)")
-               .replace(/\(inconnue\)/g, "(non testé)");
-  } else if (/ERREUR|ABSENT/.test(text)) { cls = "st-err"; icon = "✕"; }
-  text = text.replace(/ERREUR (-?\d+)/g, (s, n) => s + (ERRNO[-n] ? " – " + ERRNO[-n] : ""));
-  statusRows.set(key, { cls, icon, text: text.replace(/\s*<-\s*/, " · capteur ") });
+    text = text.replace(/\(OK\)/g, "(connected)").replace(/\(absent\)/g, "(not answering)")
+               .replace(/\(unknown\)/g, "(not tested)");
+  } else if (/ERROR|ABSENT/.test(text)) { cls = "st-err"; icon = "✕"; }
+  text = text.replace(/ERROR (-?\d+)/g, (s, n) => s + (ERRNO[-n] ? " – " + ERRNO[-n] : ""));
+  statusRows.set(key, { cls, icon, text: text.replace(/\s*<-\s*/, " · sensor ") });
   renderStatus();
 }
 
@@ -776,7 +787,7 @@ function renderStatus() {
     row.children[2].textContent = r.text;
     box.appendChild(row);
   }
-  if (!box.children.length) box.innerHTML = '<div class="status-empty">Pas encore d\'état reçu.</div>';
+  if (!box.children.length) box.innerHTML = '<div class="status-empty">No status received yet.</div>';
 }
 
 function learnSensors(list) {
@@ -792,7 +803,7 @@ function learnSensors(list) {
 }
 
 /* ================================================================== */
-/* Mesures en direct                                                   */
+/* Live measurements                                                   */
 /* ================================================================== */
 
 function sensorEntry(name) {
@@ -815,7 +826,7 @@ function liveValues(name, values) {
 function liveError(name, code) {
   if (!FIELDS[name] && !Object.values(sensorNames).includes(name)) return;
   const s = sensorEntry(name);
-  s.err = "erreur " + code + (ERRNO[-code] ? " – " + ERRNO[-code] : "");
+  s.err = "error " + code + (ERRNO[-code] ? " – " + ERRNO[-code] : "");
   s.time = Date.now();
   renderLive();
 }
@@ -829,7 +840,7 @@ function renderLive() {
   if (!$("viewSensors").hidden && sensorInfo.length) renderSensors();
   const box = $("live"); box.innerHTML = "";
   const names = Object.keys(live);
-  if (!names.length) { box.innerHTML = '<div class="empty">Aucune mesure pour l\'instant.</div>'; return; }
+  if (!names.length) { box.innerHTML = '<div class="empty">No measurements yet.</div>'; return; }
   let n = 0;
   for (const name of names) {
     const s = live[name];
@@ -843,7 +854,7 @@ function renderLive() {
 
     const tiles = document.createElement("div"); tiles.className = "tiles";
     s.fields.forEach((f, i) => {
-      const [label, unit] = (FIELDS[name] || [])[i] || ["Valeur " + i, ""];
+      const [label, unit] = (FIELDS[name] || [])[i] || ["Value " + i, ""];
       const vals = f.values.map((p) => p.v);
       const last = vals[vals.length - 1];
       n += vals.length;
@@ -861,10 +872,10 @@ function renderLive() {
     sec.appendChild(tiles);
     box.appendChild(sec);
   }
-  $("liveCount").textContent = n ? n + " valeur(s)" : "";
+  $("liveCount").textContent = n ? n + " value(s)" : "";
 }
 
-/* Petite courbe SVG avec info-bulle au survol */
+/* Small SVG sparkline with a hover tooltip */
 function sparkline(points, label, unit, tile) {
   const W = 200, H = 42, P = 4;
   const NS = "http://www.w3.org/2000/svg";
@@ -878,7 +889,7 @@ function sparkline(points, label, unit, tile) {
   const span = hi - lo || Math.abs(hi) || 1;
   const x = (i) => points.length === 1 ? W / 2 : P + (i * (W - 2 * P)) / (points.length - 1);
   const y = (v) => H - P - ((v - (hi === lo ? lo - span / 2 : lo)) * (H - 2 * P)) / span;
-  svg.setAttribute("aria-label", `${label} : ${points.length} mesure(s), de ${fmt(lo)} à ${fmt(hi)} ${unit}`);
+  svg.setAttribute("aria-label", `${label}: ${points.length} measurement(s), from ${fmt(lo)} to ${fmt(hi)} ${unit}`);
 
   const base = document.createElementNS(NS, "line");
   base.setAttribute("class", "base");
@@ -922,10 +933,10 @@ function sparkline(points, label, unit, tile) {
 }
 
 /* ================================================================== */
-/* Mesures enregistrées                                                */
+/* Recorded measurements                                               */
 /* ================================================================== */
 
-/* Nom et unité d'une grandeur : d'abord la carte (commande "sensors"), sinon FIELDS */
+/* Name and unit of a quantity: from the board first ("sensors" command), else FIELDS */
 function fieldInfo(sensorName, f) {
   const info = sensorInfo.find((x) => x.name === sensorName);
   if (info && info.fields[f]) return info.fields[f];
@@ -934,41 +945,41 @@ function fieldInfo(sensorName, f) {
 }
 
 function fieldName(s, f) {
-  const name = sensorNames[s] || "capteur " + s;
+  const name = sensorNames[s] || "sensor " + s;
   const fd = fieldInfo(name, f);
-  return { name, field: fd ? fd.name : "valeur " + f, unit: fd ? fd.unit : "" };
+  return { name, field: fd ? fd.name : "value " + f, unit: fd ? fd.unit : "" };
 }
 
 /* ================================================================== */
-/* Onglet Capteurs (commande "sensors")                                */
+/* Sensors tab ("sensors" command)                                     */
 /* ================================================================== */
 
-let sensorInfo = [];          /* [{idx, name, description, voie, ... fields:[{name,unit}]}] */
-let sensorBlock = null;       /* lecture en cours */
+let sensorInfo = [];          /* [{idx, name, description, channel, ... fields:[{name,unit}]}] */
+let sensorBlock = null;       /* read in progress */
 
 function handleSensorLine(line) {
   let m;
-  if (line.startsWith("--- fin capteurs ---")) {
+  if (line.startsWith("--- end sensors ---") || line.startsWith("--- fin capteurs ---")) {
     sensorInfo = sensorBlock; sensorBlock = null;
     for (const s of sensorInfo) sensorNames[s.idx] = s.name;
     rebuildSensorSelect();
-    $("sensorsWhen").textContent = "mis à jour à " + new Date().toLocaleTimeString();
-    logLine("(" + sensorInfo.length + " capteur(s) décrits — voir l'onglet Capteurs)", "sys");
+    $("sensorsWhen").textContent = "updated at " + new Date().toLocaleTimeString();
+    logLine("(" + sensorInfo.length + " sensor(s) described — see the Sensors tab)", "sys");
     renderSensors(); renderLive();
     return true;
   }
-  if ((m = line.match(/^capteur (\d+): (.+)$/))) {
+  if ((m = line.match(/^(?:sensor|capteur) (\d+): (.+)$/))) {
     sensorBlock.push({ idx: +m[1], name: m[2].trim(), fields: [] });
     return true;
   }
   const cur = sensorBlock[sensorBlock.length - 1];
   if (!cur) return false;
-  if ((m = line.match(/^\s+grandeur (\d+): (.*?)\|(.*)$/))) {
+  if ((m = line.match(/^\s+(?:field|grandeur) (\d+): (.*?)\|(.*)$/))) {
     cur.fields[+m[1]] = { name: m[2], unit: m[3] };
     return true;
   }
   if ((m = line.match(/^\s+([a-z_]+): (.*)$/))) {
-    cur[m[1]] = m[2];
+    cur[SENSOR_KEY_ALIASES[m[1]] || m[1]] = englishWords(m[2]);
     return true;
   }
   return false;
@@ -982,30 +993,30 @@ function rebuildSensorSelect() {
   if (prev) sel.value = prev;
 }
 
-const VOIE_TXT = {
-  RS232: "RS‑232 — connecteur RS232_OUTPUT1 (UART du nRF + MAX3232)",
-  UART_A: "UART A — connecteur CONN_UART1, TXA/RXA (pont SC16IS752)",
-  UART_B: "UART B — connecteur CONN_UART1, TXB/RXB (pont SC16IS752)",
-  GPIO_UART: "UART natif — connecteur GPIO, GPIO_1 (TX) / GPIO_2 (RX)",
-  I2C: "I2C — bus partagé (SCL P0.13, SDA P1.02)",
+const CHANNEL_TXT = {
+  RS232: "RS‑232 — connector RS232_OUTPUT1 (nRF UART + MAX3232)",
+  UART_A: "UART A — connector CONN_UART1, TXA/RXA (SC16IS752 bridge)",
+  UART_B: "UART B — connector CONN_UART1, TXB/RXB (SC16IS752 bridge)",
+  GPIO_UART: "Native UART — GPIO connector, GPIO_1 (TX) / GPIO_2 (RX)",
+  I2C: "I2C — shared bus (SCL P0.13, SDA P1.02)",
 };
 
 function hz(f) {
   const v = parseFloat(f);
   if (!Number.isFinite(v) || v <= 0) return "—";
-  return v >= 1 ? (+v.toFixed(2)) + " Hz" : "1 mesure / " + (+(1 / v).toFixed(1)) + " s";
+  return v >= 1 ? (+v.toFixed(2)) + " Hz" : "1 measurement / " + (+(1 / v).toFixed(1)) + " s";
 }
 
 function renderSensors() {
   const box = $("sensorList"); box.innerHTML = "";
   $("sensorCount").textContent = sensorInfo.length ? "(" + sensorInfo.length + ")" : "";
-  if (!sensorInfo.length) { box.innerHTML = '<div class="empty">Aucun capteur décrit par la carte.</div>'; return; }
+  if (!sensorInfo.length) { box.innerHTML = '<div class="empty">The board described no sensors.</div>'; return; }
 
   for (const s of sensorInfo) {
     const card = document.createElement("section"); card.className = "card";
-    const ok = /^OK/.test(s.etat || "");
-    const errCode = (s.etat || "").match(/-?\d+/);
-    const pres = s.presence || "";          /* OK | absent | inconnue | ERREUR n (absent : ancien firmware) */
+    const ok = /^OK/.test(s.state || "");
+    const errCode = (s.state || "").match(/-?\d+/);
+    const pres = s.presence || "";          /* OK | absent | unknown | ERROR n (missing: old firmware) */
     const presCode = pres.match(/-?\d+/);
 
     const head = document.createElement("div"); head.className = "sc-head";
@@ -1015,15 +1026,15 @@ function renderSensors() {
     let cls, txt;
     if (!ok) {
       cls = "err";
-      txt = "✕ " + (s.etat || "état inconnu") + (errCode && ERRNO[-errCode[0]] ? " – " + ERRNO[-errCode[0]] : "");
+      txt = "✕ " + (s.state || "unknown state") + (errCode && ERRNO[-errCode[0]] ? " – " + ERRNO[-errCode[0]] : "");
     } else if (!pres) {
-      cls = "warn"; txt = "? Présence non testée (firmware à mettre à jour)";
+      cls = "warn"; txt = "? Presence not tested (firmware needs updating)";
     } else if (pres === "OK") {
-      cls = "ok"; txt = "✓ Branché, répond";
+      cls = "ok"; txt = "✓ Connected, answering";
     } else if (pres === "absent") {
-      cls = "err"; txt = "✕ Ne répond pas";
-    } else if (pres === "inconnue") {
-      cls = "warn"; txt = "? Pas encore interrogé";
+      cls = "err"; txt = "✕ Not answering";
+    } else if (pres === "unknown") {
+      cls = "warn"; txt = "? Not queried yet";
     } else {
       cls = "err";
       txt = "✕ " + pres + (presCode && ERRNO[-presCode[0]] ? " – " + ERRNO[-presCode[0]] : "");
@@ -1036,9 +1047,9 @@ function renderSensors() {
 
     if (ok && pres === "absent") {
       const w = document.createElement("p"); w.className = "sc-warn";
-      w.textContent = "Aucune réponse à la requête de mesure : capteur débranché, mal câblé, "
-        + "hors tension ou réglé à une autre vitesse. Aucune mesure ne sera enregistrée pour lui. "
-        + "Rebranche-le puis clique sur Actualiser.";
+      w.textContent = "No reply to the measurement request: sensor unplugged, miswired, "
+        + "unpowered or set to another baud rate. No measurement will be recorded for it. "
+        + "Reconnect it, then click Refresh.";
       card.appendChild(w);
     }
 
@@ -1055,23 +1066,23 @@ function renderSensors() {
       else dd.textContent = v;
       dl.append(dt, dd);
     };
-    add("Branchement", VOIE_TXT[s.voie] || s.voie || "—");
-    if (s.vitesse) add("Vitesse", s.vitesse + " (8N1)");
-    if (s.adresse) add("Adresse I2C", s.adresse + " (" + parseInt(s.adresse, 16) + ")");
-    add("Échantillonnage", hz(s.frequence) + (s.periode_ms ? " — une mesure toutes les " + s.periode_ms + " ms" : ""));
-    if (s.timeout_ms) add("Délai de réponse max", s.timeout_ms + " ms");
-    if (s.delai_lecture_ms) add("Délai avant lecture", s.delai_lecture_ms + " ms");
-    if (s.requete) {
-      if (s.requete.startsWith("(")) add("Requête de mesure", "aucune : le capteur envoie seul (écoute)");
-      else add("Requête de mesure", s.requete, true);
+    add("Connection", CHANNEL_TXT[s.channel] || s.channel || "—");
+    if (s.baud) add("Baud rate", s.baud.replace(/\s*bauds?$/, "") + " baud (8N1)");
+    if (s.address) add("I2C address", s.address + " (" + parseInt(s.address, 16) + ")");
+    add("Sampling", hz(s.frequency) + (s.period_ms ? " — one measurement every " + s.period_ms + " ms" : ""));
+    if (s.timeout_ms) add("Max reply time", s.timeout_ms + " ms");
+    if (s.read_delay_ms) add("Delay before reading", s.read_delay_ms + " ms");
+    if (s.request) {
+      if (s.request.startsWith("(")) add("Measurement request", "none: the sensor sends on its own (listen only)");
+      else add("Measurement request", s.request, true);
     }
     const nCal = parseInt(s.calibration, 10);
-    add("Calibration", nCal ? "oui, " + nCal + " étape(s) — onglet Tableau de bord" : "non");
+    add("Calibration", nCal ? "yes, " + nCal + " step(s) — Dashboard tab" : "no");
     card.appendChild(dl);
 
     const wrap = document.createElement("div"); wrap.className = "sc-fields";
     const t = document.createElement("table");
-    t.innerHTML = "<thead><tr><th>#</th><th>Grandeur</th><th>Unité</th><th>Dernière valeur</th></tr></thead>";
+    t.innerHTML = "<thead><tr><th>#</th><th>Quantity</th><th>Unit</th><th>Last value</th></tr></thead>";
     const tb = document.createElement("tbody");
     const lv = live[s.name];
     s.fields.forEach((f, i) => {
@@ -1090,7 +1101,7 @@ function renderSensors() {
 
 $("btnSensors").onclick = () => send("sensors");
 
-/* Onglets */
+/* Tabs */
 document.querySelectorAll(".tab").forEach((b) => {
   b.onclick = () => {
     document.querySelectorAll(".tab").forEach((x) => {
@@ -1108,7 +1119,7 @@ function renderRecords(errs = 0) {
   $("btnCsv").disabled = records.length === 0;
   if (!records.length) {
     $("recWrap").hidden = true;
-    $("recSummary").textContent = "La carte SD ne contient aucune mesure.";
+    $("recSummary").textContent = "The SD card holds no measurements.";
     return;
   }
   const shown = records.slice(-500);
@@ -1125,18 +1136,18 @@ function renderRecords(errs = 0) {
   }
   body.appendChild(frag);
   $("recWrap").hidden = false;
-  $("recSummary").textContent = records.length + " enregistrement(s)" +
-    (errs ? ", " + errs + " illisible(s)" : "") +
-    (records.length > shown.length ? " — les " + shown.length + " derniers sont affichés, le CSV contient tout." : ".");
+  $("recSummary").textContent = records.length + " record(s)" +
+    (errs ? ", " + errs + " unreadable" : "") +
+    (records.length > shown.length ? " — the last " + shown.length + " are shown, the CSV has them all." : ".");
 }
 
 $("btnCsv").onclick = () => {
-  const lines = ["index;capteur;nom_capteur;champ;grandeur;unite;temps_ms;valeur"];
+  const lines = ["index;sensor;sensor_name;field;quantity;unit;time_ms;value"];
   for (const r of records) {
     const n = fieldName(r.s, r.f);
     lines.push([r.idx, r.s, n.name, r.f, n.field, n.unit, r.t, String(r.v).replace(".", ",")].join(";"));
   }
-  /* ; et virgule décimale : s'ouvre directement dans Excel en français */
+  /* ; and decimal comma: opens directly in French-locale Excel */
   const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -1146,11 +1157,11 @@ $("btnCsv").onclick = () => {
 };
 
 /* ================================================================== */
-/* Boutons                                                             */
+/* Buttons                                                             */
 /* ================================================================== */
 
 $("btnStatus").onclick = () => send("status");
-/* --- Durée d'acquisition -------------------------------------------- */
+/* --- Acquisition duration ------------------------------------------- */
 
 const ACQ_MAX_S = 86400;
 const acq = { running: false, startT: 0, durS: 0, timer: null, stopped: false };
@@ -1162,7 +1173,7 @@ function durationSeconds() {
 }
 
 function setDuration(s) {
-  /* choisit l'unité la plus lisible : 600 s -> 10 min, 3600 s -> 1 h */
+  /* picks the most readable unit: 600 s -> 10 min, 3600 s -> 1 h */
   const unit = s % 3600 === 0 ? 3600 : s % 60 === 0 && s >= 60 ? 60 : 1;
   $("duration").value = s / unit;
   $("durUnit").value = String(unit);
@@ -1178,11 +1189,11 @@ function saveDuration() {
 function checkDuration() {
   const s = durationSeconds();
   const ok = s >= 1 && s <= ACQ_MAX_S;
-  $("duration").setCustomValidity(ok ? "" : "Entre 1 s et 24 h");
+  $("duration").setCustomValidity(ok ? "" : "Between 1 s and 24 h");
   if (!acq.running) {
     $("acqState").textContent = ok
-      ? "Acquisition de " + fmtDur(s) + (s >= 60 ? " (" + s + " s)." : ".")
-      : "Durée invalide : entre 1 s et 24 h.";
+      ? "Acquisition of " + fmtDur(s) + (s >= 60 ? " (" + s + " s)." : ".")
+      : "Invalid duration: between 1 s and 24 h.";
     $("acqState").style.color = ok ? "" : "var(--critical)";
   }
   return ok;
@@ -1213,7 +1224,7 @@ $("btnStart").onclick = () => {
 };
 $("btnStop").onclick = () => send("stop");
 
-/* La carte confirme : "Acquisition lancee pour N s" */
+/* The board confirms: "Acquisition started for N s" */
 function acqStarted(durS) {
   Object.values(sensorNames).forEach((n) => acqRunning.add(n));
   if (!acqRunning.size) Object.keys(FIELDS).forEach((n) => acqRunning.add(n));
@@ -1232,8 +1243,8 @@ function acqFinished(name, stopped) {
     const real = (Date.now() - acq.startT) / 1000;
     $("acqBar").hidden = true;
     $("acqState").style.color = "";
-    $("acqState").textContent = (acq.stopped ? "Acquisition arrêtée après " : "Acquisition terminée (") +
-      fmtDur(real) + (acq.stopped ? "." : ").") + " « Lire les mesures » pour les récupérer.";
+    $("acqState").textContent = (acq.stopped ? "Acquisition stopped after " : "Acquisition finished (") +
+      fmtDur(real) + (acq.stopped ? "." : ").") + " Use \"Read measurements\" to fetch them.";
     refreshButtons();
   } else {
     updateAcqState();
@@ -1241,7 +1252,7 @@ function acqFinished(name, stopped) {
 }
 $("btnRead").onclick = () => send("read");
 $("btnReset").onclick = () => {
-  if (confirm("Effacer toutes les mesures de la carte SD ? C'est définitif.")) send("reset");
+  if (confirm("Erase every measurement on the SD card? This cannot be undone.")) send("reset");
 };
 $("btnCal").onclick = () => send("cal");
 
@@ -1254,12 +1265,12 @@ function updateAcqState() {
   $("acqFill").style.width = (frac * 100).toFixed(1) + "%";
   $("acqState").style.color = "";
   $("acqState").textContent = acq.durS
-    ? "En cours : " + fmtDur(el) + " / " + fmtDur(acq.durS) + " — reste " + fmtDur(acq.durS - el) +
+    ? "Running: " + fmtDur(el) + " / " + fmtDur(acq.durS) + " — " + fmtDur(acq.durS - el) + " left" +
       " (" + [...acqRunning].join(", ") + ")"
-    : "Acquisition en cours (lancée ailleurs, durée inconnue).";
+    : "Acquisition running (started elsewhere, duration unknown).";
 }
 
-/* Démarrer / Arrêter / durée selon la connexion et l'acquisition */
+/* Start / Stop / duration depending on the connection and the acquisition */
 function refreshButtons() {
   const on = linked();
   $("btnStart").disabled = !on || acq.running;
@@ -1310,16 +1321,16 @@ function logLine(text, cls) {
 }
 function sys(text) { logLine(text, "sys"); }
 
-/* Ports déjà autorisés : reconnexion directe sans redemander */
+/* Already-authorised ports: reconnect directly without asking again */
 if (HAS_SERIAL) {
   navigator.serial.getPorts().then((ports) => {
     const p = ports.find((x) => x.getInfo().usbVendorId === USB_VID);
-    if (p) { sys("Carte déjà autorisée : connexion…"); openPort(p); }
-    else sys("Clique sur « Connecter (USB) » et choisis la sonde CTD"
-             + (HAS_BLE ? ", ou sur « Bluetooth » et choisis « CTD »." : "."));
+    if (p) { sys("Board already authorised: connecting…"); openPort(p); }
+    else sys("Click \"Connect (USB)\" and pick the CTD probe"
+             + (HAS_BLE ? ", or click \"Bluetooth\" and pick \"CTD\"." : "."));
   });
 } else if (HAS_BLE) {
-  sys("Clique sur « Bluetooth » et choisis « CTD ».");
+  sys("Click \"Bluetooth\" and pick \"CTD\".");
 }
 </script>
 </body>

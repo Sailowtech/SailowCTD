@@ -142,16 +142,16 @@ The web interface can read the records back and export them as CSV.
 ## Web interface
 
 Open `ctd_interface.html` in Chrome or Edge and either plug the probe in with USB-C and click
-*Connecter (USB)* (Web Serial), or click *Bluetooth* and pick `CTD` (Web Bluetooth; also works
+*Connect (USB)* (Web Serial), or click *Bluetooth* and pick `CTD` (Web Bluetooth; also works
 in Chrome on Android, not on iOS). Nothing to install. Over Bluetooth, guided calibration and
-raw commands are disabled. The page (in French) has two tabs:
+raw commands are disabled. The page has two tabs:
 
-- **Tableau de bord** (dashboard)
+- **Dashboard**
   - board status (SD card, sensor buses)
   - acquisition: choose a duration, start / stop, follow the progress, see live values
   - guided calibration: the probe leads each step, answers are given with buttons
   - stored measurements: read back the SD card and download them as CSV
-- **Capteurs** (sensors) — one card per connected sensor: bus, baud rate, sampling rate,
+- **Sensors** — one card per connected sensor: bus, baud rate, sampling rate,
   request, measured quantities and last value
 
 ## Status and known limitations

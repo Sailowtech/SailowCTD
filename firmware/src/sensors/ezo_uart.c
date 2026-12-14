@@ -1,30 +1,30 @@
 /*
- * Profil capteur : Atlas Scientific EZO-EC (conductivité), en mode UART.
- * (Version I2C : ezo.c)
+ * Sensor profile: Atlas Scientific EZO-EC (conductivity), in UART mode.
+ * (I2C version: ezo.c)
  *
- * Passage du circuit en UART : "tx 1 Baud,9600" en I2C, ou PGND relié à TX
- * à la mise sous tension (LED verte = UART, bleue = I2C).
+ * Switching the circuit to UART: "tx 1 Baud,9600" over I2C, or PGND tied to
+ * TX at power-up (green LED = UART, blue = I2C).
  *
- * ENVOI     "R\r"
- * RÉPONSE   "3583,1935,1.88,1.002\r"   puis   "*OK\r"
- *              |     |     |    └ densité de l'eau de mer (SG)
- *              |     |     └ salinité                     (PSU)
- *              |     └ solides dissous totaux             (ppm)
- *              └ conductivité                             (µS/cm)
+ * SEND      "R\r"
+ * REPLY     "3583,1935,1.88,1.002\r"   then   "*OK\r"
+ *              |     |     |    └ seawater specific gravity  (SG)
+ *              |     |     └ salinity                        (PSU)
+ *              |     └ total dissolved solids                (ppm)
+ *              └ conductivity                                (µS/cm)
  *
- * Seule la 1re ligne est lue ; le "*OK" qui suit est jeté à la requête suivante.
- * Les lignes "*..." (*OK, *ER, *RE, *WA...) ne sont pas des mesures : rejetées.
+ * Only the 1st line is read; the "*OK" that follows is flushed before the next request.
+ * "*..." lines (*OK, *ER, *RE, *WA...) are not measurements: rejected.
  *
- * Réglage préalable du circuit (une seule fois, il le garde en mémoire) :
- *   tx 1 C,0     arrête le mode continu (sinon 1 mesure/s non demandée)
- *   tx 1 K,10    sonde K10
+ * Circuit setup beforehand (once, it keeps it in memory):
+ *   tx 1 C,0     stops continuous mode (otherwise 1 unrequested reading/s)
+ *   tx 1 K,10    K10 probe
  *
- * Câblage (3,3 V), selon .bus :
- *   GPIO_UART : TX de l'EZO -> GPIO_2 (P1.12), RX de l'EZO -> GPIO_1 (P1.03)
- *   UART_A    : TX de l'EZO -> RXA, RX de l'EZO -> TXA (CONN_UART1)
+ * Wiring (3.3 V), depending on .bus:
+ *   GPIO_UART : EZO TX -> GPIO_2 (P1.12), EZO RX -> GPIO_1 (P1.03)
+ *   UART_A    : EZO TX -> RXA, EZO RX -> TXA (CONN_UART1)
  *
- * Pour un autre capteur : copier ce fichier, puis adapter les 4 parties :
- *   1. RÉGLAGES   2. RÉPONSE   3. CALIBRATION   4. PROFIL
+ * For another sensor: copy this file, then adapt its 4 parts:
+ *   1. SETTINGS   2. REPLY   3. CALIBRATION   4. PROFILE
  */
 #include "sensor_profile.h"
 
@@ -34,10 +34,10 @@
 #include <zephyr/sys/util.h>      /* ARRAY_SIZE */
 
 /* ================================================================== */
-/* 1. RÉGLAGES                                                        */
+/* 1. SETTINGS                                                        */
 /* ================================================================== */
 
-/* Les valeurs que parse() donne à acquisition.c, dans l'ordre de la réponse */
+/* The values parse() hands to acquisition.c, in the order of the reply */
 #define OUT_CONDUCTIVITY   0
 #define OUT_TDS            1
 #define OUT_SALINITY       2
@@ -45,7 +45,7 @@
 #define OUT_COUNT          4
 
 /* ================================================================== */
-/* 2. RÉPONSE : "3583,1935,1.88,1.002" -> 4 nombres                   */
+/* 2. REPLY: "3583,1935,1.88,1.002" -> 4 numbers                      */
 /* ================================================================== */
 
 static int parse(const char *reply, float *out, size_t max)
@@ -54,92 +54,92 @@ static int parse(const char *reply, float *out, size_t max)
     int count = 0;
 
     if (reply[0] == '*') {
-        return -EAGAIN;                   /* *OK, *ER... : pas une mesure */
+        return -EAGAIN;                   /* *OK, *ER...: not a measurement */
     }
     if (max < OUT_COUNT || strlen(reply) >= sizeof(text)) {
         return -EBADMSG;
     }
-    strcpy(text, reply);                  /* strtok_r modifie le texte : on travaille sur une copie */
+    strcpy(text, reply);                  /* strtok_r modifies the text: work on a copy */
 
-    /* On découpe à chaque virgule et on convertit chaque morceau */
+    /* Split at each comma and convert each piece */
     char *save;
 
     for (char *piece = strtok_r(text, ",", &save); piece; piece = strtok_r(NULL, ",", &save)) {
         char *end;
 
         if (count >= OUT_COUNT) {
-            return -EBADMSG;              /* trop de valeurs */
+            return -EBADMSG;              /* too many values */
         }
-        out[count] = strtof(piece, &end); /* texte -> nombre décimal */
+        out[count] = strtof(piece, &end); /* text -> decimal number */
         if (end == piece || *end != '\0') {
-            return -EBADMSG;              /* ce n'est pas un nombre */
+            return -EBADMSG;              /* not a number */
         }
         count++;
     }
-    return (count == OUT_COUNT) ? count : -EBADMSG;   /* pas assez de valeurs = erreur */
+    return (count == OUT_COUNT) ? count : -EBADMSG;   /* not enough values = error */
 }
 
 /* ================================================================== */
-/* 3. CALIBRATION : commande "cal" dans le terminal                   */
+/* 3. CALIBRATION: "cal" command in the terminal                      */
 /* ================================================================== */
 /*
- * Mêmes étapes que ezo.c. En UART, chaque commande Cal,... répond "*OK"
- * (ou "*ER" si elle est refusée) : c'est ce qui s'affiche.
+ * Same steps as ezo.c. Over UART, each Cal,... command answers "*OK"
+ * (or "*ER" if refused): that is what gets displayed.
  */
 
-/* Tes solutions étalon, en µS/cm (à adapter à ce que tu as vraiment) */
+/* Your calibration solutions, in µS/cm (adapt to what you actually have) */
 #define LOW_SOLUTION_USCM    "12880"
 #define HIGH_SOLUTION_USCM   "80000"
 
 static const struct cal_step calibration_steps[] = {
-    CAL_COMMAND("C,0"),                 /* au cas où : pas de mode continu */
+    CAL_COMMAND("C,0"),                 /* just in case: no continuous mode */
 
-    /* --- Point sec ---------------------------------------------------- */
-    CAL_MESSAGE("Sonde K10 branchee. Rince-la a l'eau distillee, seche-la et laisse-la A L'AIR."),
+    /* --- Dry point ---------------------------------------------------- */
+    CAL_MESSAGE("K10 probe connected. Rinse it with distilled water, dry it and leave it IN THE AIR."),
     CAL_COMMAND("Cal,clear"),
     CAL_MEASURE(3),
     CAL_COMMAND("Cal,dry"),
 
-    /* --- Point bas ---------------------------------------------------- */
-    CAL_MESSAGE("Plonge la sonde dans la solution BASSE (" LOW_SOLUTION_USCM " uS/cm)."),
-    CAL_WAIT(30),                       /* laisse la mesure se stabiliser */
-    CAL_MEASURE(5),                     /* regarde si les valeurs sont stables */
+    /* --- Low point ---------------------------------------------------- */
+    CAL_MESSAGE("Put the probe in the LOW solution (" LOW_SOLUTION_USCM " uS/cm)."),
+    CAL_WAIT(30),                       /* let the reading settle */
+    CAL_MEASURE(5),                     /* check that the values are stable */
     CAL_COMMAND("Cal,low," LOW_SOLUTION_USCM),
 
-    /* --- Point haut --------------------------------------------------- */
-    CAL_MESSAGE("Rince la sonde, puis plonge-la dans la solution HAUTE (" HIGH_SOLUTION_USCM " uS/cm)."),
+    /* --- High point --------------------------------------------------- */
+    CAL_MESSAGE("Rinse the probe, then put it in the HIGH solution (" HIGH_SOLUTION_USCM " uS/cm)."),
     CAL_WAIT(30),
     CAL_MEASURE(5),
     CAL_COMMAND("Cal,high," HIGH_SOLUTION_USCM),
 
-    /* --- Vérification ------------------------------------------------- */
-    CAL_COMMAND("Cal,?"),               /* doit répondre ?CAL,2 */
-    CAL_MESSAGE("Termine. Rince la sonde."),
+    /* --- Check -------------------------------------------------------- */
+    CAL_COMMAND("Cal,?"),               /* should answer ?CAL,2 */
+    CAL_MESSAGE("Done. Rinse the probe."),
 };
 
 /* ================================================================== */
-/* 4. PROFIL                                                          */
+/* 4. PROFILE                                                         */
 /* ================================================================== */
 
-/* Grandeurs mesurées, dans l'ordre de parse() (commande "sensors") */
+/* Measured quantities, in parse() order ("sensors" command) */
 static const struct sensor_field fields[OUT_COUNT] = {
-    { "Conductivité", "µS/cm" },
+    { "Conductivity", "µS/cm" },
     { "TDS", "ppm" },
-    { "Salinité", "PSU" },
-    { "Densité", "SG" },
+    { "Salinity", "PSU" },
+    { "Specific gravity", "SG" },
 };
 
 const struct sensor_profile ezo_ec_uart_profile = {
     .name = "EZO-EC",
-    .description = "Conductivité, salinité, TDS et densité (Atlas Scientific EZO-EC, sonde K10)",
+    .description = "Conductivity, salinity, TDS and specific gravity (Atlas Scientific EZO-EC, K10 probe)",
     .fields = fields,
     .n_fields = OUT_COUNT,
-    .bus = SENSOR_BUS_GPIO_UART,     /* GPIO_1 = TX, GPIO_2 = RX ; ou SENSOR_BUS_UART_A (CONN_UART1) */
-    .baud = 9600,                    /* vitesse par défaut de l'EZO */
+    .bus = SENSOR_BUS_GPIO_UART,     /* GPIO_1 = TX, GPIO_2 = RX; or SENSOR_BUS_UART_A (CONN_UART1) */
+    .baud = 9600,                    /* EZO default baud rate */
     .eol = "\r",
     .acq_cmd = "R",
     .acq_period_ms = 1000,
-    .acq_timeout_ms = 900,           /* R prend ~600 ms ; < acq_period_ms */
+    .acq_timeout_ms = 900,           /* R takes ~600 ms; < acq_period_ms */
     .build_request = NULL,           /* "R" + "\r" */
     .parse = parse,
     .cal_steps = calibration_steps,

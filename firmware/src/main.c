@@ -16,9 +16,9 @@
 #include <string.h>
 #include <stdlib.h>
 
-#define RAW_WAIT_MS  1500   /* durée totale d'écoute après l'envoi */
+#define RAW_WAIT_MS  1500   /* total listening time after sending */
 
-/* Envoie un texte brut au capteur et affiche la réponse */
+/* Sends raw text to the sensor and prints the reply */
 static void send_raw(const struct sensor_profile *sp, const char *txt)
 {
     if (sp->bus == SENSOR_BUS_I2C) {
@@ -28,28 +28,28 @@ static void send_raw(const struct sensor_profile *sp, const char *txt)
         if (rc == 0) {
             printk("<< %s\n", resp);
         } else {
-            printk("<< erreur %d\n", rc);   /* normal pour I2C,x / Baud,x / Sleep */
+            printk("<< error %d\n", rc);   /* expected for I2C,x / Baud,x / Sleep */
         }
         return;
     }
 
     if (sp->build_request) {
-        /* checksum et fin de ligne ajoutés par le profil du capteur */
+        /* checksum and end of line added by the sensor profile */
         char frame[SENSOR_LINE_MAX];
         size_t n = sp->build_request(txt, frame, sizeof(frame) - 1);
 
         if (n == 0) {
-            printk("<< commande trop longue\n");
+            printk("<< command too long\n");
             return;
         }
         frame[n] = '\0';
         if (sensor_bus_uart_send_raw(sp, frame, "") != 0) {
-            printk("<< port indisponible\n");
+            printk("<< port unavailable\n");
             return;
         }
     } else {
         if (sensor_bus_uart_send_raw(sp, txt, sp->eol) != 0) {
-            printk("<< port indisponible\n");
+            printk("<< port unavailable\n");
             return;
         }
     }
@@ -64,28 +64,28 @@ static void send_raw(const struct sensor_profile *sp, const char *txt)
         if (b == '\r') {
             printk("\n   ");
         } else if (b == '\n') {
-            /* ignoré */
+            /* ignored */
         } else if (b >= 32 && b < 127) {
             printk("%c", b);
         } else {
             printk("<%02X>", b);
         }
     }
-    printk(got ? "\n" : "(rien recu)\n");
+    printk(got ? "\n" : "(nothing received)\n");
 }
 
 static void print_help(void)
 {
-    printk("Commandes:\n"
-           "  start [s]         lance une acquisition de s secondes (defaut %u, max %u)\n"
-           "  stop              arrete l'acquisition en cours\n"
-           "  read              affiche les mesures enregistrees\n"
-           "  reset             efface les mesures\n"
-           "  cal               calibration guidee\n"
-           "  status            etat de la carte SD et des bus capteurs\n"
-           "  sensors           capteurs branches : grandeurs, unites, frequence, voie\n"
-           "  help              cette aide\n"
-           "  tx <n> <texte>    envoie un texte brut au capteur n :", ACQ_DEFAULT_S, ACQ_MAX_S);
+    printk("Commands:\n"
+           "  start [s]         starts an acquisition of s seconds (default %u, max %u)\n"
+           "  stop              stops the running acquisition\n"
+           "  read              prints the recorded measurements\n"
+           "  reset             erases the measurements\n"
+           "  cal               guided calibration\n"
+           "  status            state of the SD card and the sensor buses\n"
+           "  sensors           connected sensors: quantities, units, rate, channel\n"
+           "  help              this help\n"
+           "  tx <n> <text>     sends raw text to sensor n:", ACQ_DEFAULT_S, ACQ_MAX_S);
     for (int i = 0; i < N_SENSORS; i++) {
         printk(" %d=%s", i, sensors[i]->name);
     }
@@ -93,10 +93,10 @@ static void print_help(void)
 }
 
 /*
- * Console USB (CDC ACM) : les messages du démarrage partent avant que le
- * terminal soit ouvert et sont perdus. On surveille DTR (activé par le
- * terminal à l'ouverture du port) pour réafficher l'accueil à chaque
- * connexion. Ne bloque jamais : la carte démarre aussi sans USB.
+ * USB console (CDC ACM): boot messages are sent before the terminal is
+ * open and get lost. We watch DTR (set by the terminal when it opens the
+ * port) to print the welcome text again on every connection. Never
+ * blocks: the board also boots without USB.
  */
 #define DTR_POLL_MS  200
 
@@ -112,11 +112,11 @@ static void dtr_thread(void *a, void *b, void *c)
         uint32_t dtr = 0;
 
         if (uart_line_ctrl_get(con, UART_LINE_CTRL_DTR, &dtr) != 0) {
-            return;                     /* console sans DTR : rien à faire */
+            return;                     /* console without DTR: nothing to do */
         }
         if (dtr && !prev) {
-            k_msleep(300);              /* laisse le terminal finir d'ouvrir le port */
-            printk("\n=== Sonde CTD ===\n");
+            k_msleep(300);              /* let the terminal finish opening the port */
+            printk("\n=== CTD probe ===\n");
             report_status(printk);
             print_help();
             printk("> ");
@@ -127,7 +127,7 @@ static void dtr_thread(void *a, void *b, void *c)
 #endif
 }
 
-/* 2048 : report_status() interroge les capteurs (tampons de trame sur la pile) */
+/* 2048: report_status() queries the sensors (frame buffers on the stack) */
 K_THREAD_DEFINE(dtr_tid, 2048, dtr_thread, NULL, NULL, NULL, 7, 0, SYS_FOREVER_MS);
 
 int main(void)
@@ -137,10 +137,10 @@ int main(void)
     console_init();
     ctd_storage_init(false);
 
-    acquisition_start();   /* initialise aussi le bus capteurs (UART + I2C) */
+    acquisition_start();   /* also initialises the sensor bus (UART + I2C) */
     ble_start();
     print_help();
-    k_thread_start(dtr_tid);   /* réaffiche l'accueil à l'ouverture du terminal */
+    k_thread_start(dtr_tid);   /* reprints the welcome text when the terminal opens */
 
     while (1) {
         printk("> ");
@@ -160,36 +160,36 @@ int main(void)
         } else if (strcmp(cmd, "stop") == 0) {
             if (acquisition_running()) {
                 acquisition_stop();
-                printk("Arret demande\n");
+                printk("Stop requested\n");
             } else {
-                printk("Aucune acquisition en cours\n");
+                printk("No acquisition running\n");
             }
         } else if (strcmp(cmd, "cal") == 0) {
             if (!acquisition_reserve()) {
-                printk("! acquisition en cours : arrete-la d'abord (stop)\n");
+                printk("! acquisition running: stop it first (stop)\n");
             } else {
                 calibration_run();
                 acquisition_release();
             }
         } else if (strcmp(cmd, "reset") == 0) {
-            printk("Effacement...\n");
+            printk("Erasing...\n");
             int rc = ctd_storage_erase();
 
-            printk(rc ? "Erreur %d\n" : "Memoire videe\n", rc);
+            printk(rc ? "Error %d\n" : "Memory cleared\n", rc);
         } else if (strncmp(cmd, "tx ", 3) == 0) {
             char *e;
             long i = strtol(cmd + 3, &e, 10);
 
             if (e == cmd + 3 || *e != ' ' || i < 0 || i >= N_SENSORS) {
-                printk("usage: tx <0|1> <texte>\n");
+                printk("usage: tx <0|1> <text>\n");
             } else if (!acquisition_reserve()) {
-                printk("! acquisition en cours : arrete-la d'abord (stop)\n");
+                printk("! acquisition running: stop it first (stop)\n");
             } else {
                 send_raw(sensors[i], e + 1);
                 acquisition_release();
             }
         } else {
-            printk("Commande inconnue (help = liste des commandes)\n");
+            printk("Unknown command (help = list of commands)\n");
         }
     }
 }

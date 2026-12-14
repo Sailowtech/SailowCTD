@@ -1,11 +1,11 @@
 /*
- * Réglages de l'application pour la carte "ctd" (en plus de boards/sailowtech/ctd).
+ * Application settings for the "ctd" board (on top of boards/sailowtech/ctd).
  *
- * UART natif de test sur le connecteur GPIO (CONN_GPIO1 / STACK_GPIO1), 3,3 V :
- *   GPIO_1 (broche 1, P1.03) = TX du nRF  -> RX du capteur
- *   GPIO_2 (broche 2, P1.12) = RX du nRF  <- TX du capteur
- * Voie SENSOR_BUS_GPIO_UART dans le profil du capteur. Pour libérer ces
- * broches, supprimer ce bloc (le firmware s'adapte tout seul).
+ * Native test UART on the GPIO connector (CONN_GPIO1 / STACK_GPIO1), 3.3 V:
+ *   GPIO_1 (pin 1, P1.03) = nRF TX  -> sensor RX
+ *   GPIO_2 (pin 2, P1.12) = nRF RX  <- sensor TX
+ * Channel SENSOR_BUS_GPIO_UART in the sensor profile. To free these
+ * pins, delete this block (the firmware adapts by itself).
  */
 
 / {
@@ -37,7 +37,7 @@
 &uart1 {
 	compatible = "nordic,nrf-uarte";
 	status = "okay";
-	current-speed = <9600>;     /* remplacée par .baud du profil */
+	current-speed = <9600>;     /* replaced by the profile's .baud */
 	pinctrl-0 = <&uart1_default>;
 	pinctrl-1 = <&uart1_sleep>;
 	pinctrl-names = "default", "sleep";

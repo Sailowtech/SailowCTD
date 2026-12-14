@@ -14,19 +14,19 @@ static const struct i2c_dt_spec bridge = I2C_DT_SPEC_GET(BRIDGE_NODE);
 static const struct gpio_dt_spec reset_pin = GPIO_DT_SPEC_GET_OR(BRIDGE_NODE, reset_gpios, {0});
 #define XTAL_HZ DT_PROP(BRIDGE_NODE, clock_frequency)
 
-/* Registres (datasheet SC16IS752, tableau 10) */
-#define REG_RHR    0x00   /* lecture  : FIFO de réception      */
-#define REG_THR    0x00   /* écriture : FIFO d'émission        */
+/* Registers (SC16IS752 datasheet, table 10) */
+#define REG_RHR    0x00   /* read:  receive FIFO              */
+#define REG_THR    0x00   /* write: transmit FIFO             */
 #define REG_IER    0x01
 #define REG_FCR    0x02
 #define REG_LCR    0x03
 #define REG_MCR    0x04
 #define REG_LSR    0x05
-#define REG_SPR    0x07   /* registre libre : test de présence */
-#define REG_TXLVL  0x08   /* place libre dans la FIFO TX       */
-#define REG_RXLVL  0x09   /* octets dans la FIFO RX            */
-#define REG_DLL    0x00   /* si LCR[7] = 1 */
-#define REG_DLH    0x01   /* si LCR[7] = 1 */
+#define REG_SPR    0x07   /* scratch register: presence check */
+#define REG_TXLVL  0x08   /* free space in the TX FIFO        */
+#define REG_RXLVL  0x09   /* bytes in the RX FIFO             */
+#define REG_DLL    0x00   /* if LCR[7] = 1 */
+#define REG_DLH    0x01   /* if LCR[7] = 1 */
 
 #define LCR_DIVISOR_LATCH  0x80
 #define LCR_8N1            0x03
@@ -36,7 +36,7 @@ static const struct gpio_dt_spec reset_pin = GPIO_DT_SPEC_GET_OR(BRIDGE_NODE, re
 
 #define FIFO_SIZE          64
 
-/* Octet de sous-adresse : registre en bits 6..3, canal en bits 2..1 */
+/* Sub-address byte: register in bits 6..3, channel in bits 2..1 */
 static inline uint8_t subaddr(uint8_t reg, uint8_t ch)
 {
 	return (uint8_t)((reg << 3) | (ch << 1));
@@ -64,7 +64,7 @@ int sc16is752_init(void)
 		return -ENODEV;
 	}
 
-	/* ~RESET (P0.17) : impulsion, puis relâché. Sans ça le pont reste en reset. */
+	/* ~RESET (P0.17): pulse, then released. Without it the bridge stays in reset. */
 	if (reset_pin.port) {
 		if (!gpio_is_ready_dt(&reset_pin) ||
 		    gpio_pin_configure_dt(&reset_pin, GPIO_OUTPUT_ACTIVE) != 0) {
@@ -75,7 +75,7 @@ int sc16is752_init(void)
 		k_msleep(5);
 	}
 
-	/* Test de présence : écrire puis relire le registre SPR */
+	/* Presence check: write, then read back the SPR register */
 	if (reg_write(SC16IS752_CH_A, REG_SPR, 0x5A) != 0 ||
 	    reg_read(SC16IS752_CH_A, REG_SPR, &v) != 0 || v != 0x5A) {
 		printk("! SC16IS752 absent (0x%02x)\n", bridge.addr);
@@ -90,7 +90,7 @@ int sc16is752_configure(uint8_t ch, uint32_t baud)
 		return -EINVAL;
 	}
 
-	/* diviseur = quartz / (16 x baud), arrondi ; erreur > 2 % refusée */
+	/* divisor = crystal / (16 x baud), rounded; error > 2 % rejected */
 	uint32_t div = (XTAL_HZ / 16 + baud / 2) / baud;
 
 	if (div == 0 || div > 0xFFFF) {
@@ -100,7 +100,7 @@ int sc16is752_configure(uint8_t ch, uint32_t baud)
 	uint32_t err = (real > baud ? real - baud : baud - real) * 100 / baud;
 
 	if (err > 2) {
-		printk("! SC16IS752: %u bauds impossible avec ce quartz (%u)\n", baud, real);
+		printk("! SC16IS752: %u baud not possible with this crystal (%u)\n", baud, real);
 		return -EINVAL;
 	}
 
@@ -111,7 +111,7 @@ int sc16is752_configure(uint8_t ch, uint32_t baud)
 	rc = rc ?: reg_write(ch, REG_LCR, LCR_8N1);
 	rc = rc ?: reg_write(ch, REG_MCR, 0x00);      /* prescaler /1 */
 	rc = rc ?: reg_write(ch, REG_FCR, FCR_FIFO_ENABLE | FCR_RX_RESET | FCR_TX_RESET);
-	rc = rc ?: reg_write(ch, REG_IER, 0x00);      /* pas d'IRQ : scrutation */
+	rc = rc ?: reg_write(ch, REG_IER, 0x00);      /* no IRQ: polling */
 	return rc;
 }
 
@@ -135,7 +135,7 @@ int sc16is752_write(uint8_t ch, const uint8_t *buf, size_t len, k_timeout_t time
 			continue;
 		}
 
-		/* Plusieurs octets vers THR en une transaction : ils vont dans la FIFO */
+		/* Several bytes to THR in one transaction: they go into the FIFO */
 		size_t n = MIN(len, MIN(room, FIFO_SIZE));
 
 		frame[0] = subaddr(REG_THR, ch);
