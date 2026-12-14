@@ -2,3 +2,11 @@
 
 firmware/build/
 firmware/build_ctd/
+
+# KiCad: per-user settings, caches, backups
+*.kicad_prl
+*-backups/
+fp-info-cache
+_autosave-*
+*.lck
+.history/
