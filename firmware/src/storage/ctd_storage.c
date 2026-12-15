@@ -109,6 +109,11 @@ int ctd_storage_write(uint16_t id, uint32_t t_ms, int32_t value)
 	return rc;
 }
 
+int ctd_storage_write_time(uint32_t t_ms, int64_t unix_s)
+{
+	return ctd_storage_write(CTD_ID_TIME, t_ms, (int32_t)(uint32_t)unix_s);
+}
+
 int ctd_storage_read(uint32_t idx, struct ctd_rec *out)
 {
 	int rc;
@@ -154,7 +159,9 @@ void ctd_storage_dump(report_out_t out)
 	for (uint32_t i = 0; i < count; i++) {
 		int rc = ctd_storage_read(i, &r);
 
-		if (rc == 0) {
+		if (rc == 0 && r.id == CTD_ID_TIME) {
+			out("%u: time t=%u ms unix=%u\n", i, r.t_ms, (uint32_t)r.value);
+		} else if (rc == 0) {
 			out("%u: s=%u f=%u t=%u ms value=%d\n", i, CTD_ID_SENSOR(r.id),
 			    CTD_ID_FIELD(r.id), r.t_ms, r.value);
 		} else {

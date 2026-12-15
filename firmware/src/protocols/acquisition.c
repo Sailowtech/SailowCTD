@@ -11,6 +11,7 @@
 #include "sensor_bus.h"
 #include "../sensors/sensor_profile.h"
 #include "../storage/ctd_storage.h"
+#include "rtc_clock.h"
 
 #define ACQ_MAX_FIELDS  16      /* max fields per reply */
 #define STOP_POLL_MS    100     /* how fast "stop" reacts between two measurements */
@@ -51,6 +52,13 @@ static atomic_t st_lost;        /* values dropped because sample_q was full */
 static atomic_t st_queued;      /* values put in sample_q and not dropped */
 static atomic_t acq_left;       /* sensors not finished yet (the last one prints
                                  * the storage report) */
+
+/* Real time at the start of the acquisition (DS3231): written to the SD card
+ * as a time record, and compared with the end to measure how far the board's
+ * uptime drifted from the clock ("stats clock" line). */
+static bool    clk_start_ok;
+static int64_t clk_start_unix;
+static int64_t clk_start_ms;
 
 /* *a = max(*a, v), safe when several threads update it */
 static void atomic_max(atomic_t *a, atomic_val_t v)
@@ -123,6 +131,24 @@ static void print_storage_stats(void)
             (int)atomic_get(&st_lost));
 }
 
+/* Called by the last sensor to finish: end time record, and the drift of the
+ * board's uptime (32 kHz crystal) against the DS3231 over the acquisition. */
+static void print_clock_stats(void)
+{
+    int64_t unix_s, ms;
+    char t0[24], t1[24];
+
+    if (!clk_start_ok || rtc_clock_sync(&unix_s, &ms) != 0) {
+        return;
+    }
+    ctd_storage_write_time((uint32_t)ms, unix_s);
+    rtc_clock_format(clk_start_unix, 'T', t0, sizeof(t0));
+    rtc_clock_format(unix_s, 'T', t1, sizeof(t1));
+    /* > 0: the uptime counted more time than the clock */
+    acq_log("stats clock: start=%sZ end=%sZ uptime_drift_ms=%d\n", t0, t1,
+            (int)((ms - clk_start_ms) - (unix_s - clk_start_unix) * 1000));
+}
+
 /* End of a sensor's acquisition: its report, then the end line (read by
  * ctd_interface.html), then the storage report if it is the last one. */
 static void finish_sensor(int idx, bool measured)
@@ -133,6 +159,7 @@ static void finish_sensor(int idx, bool measured)
     acq_log(atomic_get(&acq_stop) ? "Acquisition stopped (%s)\n"
                                  : "Acquisition finished (%s)\n", sensors[idx]->name);
     if (atomic_dec(&acq_left) == 1) {
+        print_clock_stats();
         print_storage_stats();
     }
     atomic_dec(&acq_running);
@@ -276,7 +303,7 @@ static void store_thread(void *a, void *b, void *c)
 
 BUILD_ASSERT(N_SENSORS >= 1 && N_SENSORS <= ACQ_MAX_SENSORS,
              "sensors[]: between 1 and ACQ_MAX_SENSORS sensors");
-BUILD_ASSERT(N_SENSORS <= 0xFF, "CTD_ID stores the sensor on 8 bits");
+BUILD_ASSERT(N_SENSORS < 0xFF, "CTD_ID stores the sensor on 8 bits (0xFF: time record)");
 
 K_THREAD_STACK_ARRAY_DEFINE(acq_stacks, N_SENSORS, ACQ_STACK_SIZE);
 static struct k_thread acq_threads[N_SENSORS];
@@ -320,6 +347,15 @@ int acquisition_trigger(uint32_t duration_s)
     }
     acq_duration_ms = duration_s * 1000;
     atomic_clear(&acq_stop);
+
+    /* real time of the start (waits for the next second, up to 1 s) */
+    clk_start_ok = (rtc_clock_sync(&clk_start_unix, &clk_start_ms) == 0);
+    if (clk_start_ok) {
+        ctd_storage_write_time((uint32_t)clk_start_ms, clk_start_unix);
+    } else {
+        acq_log("! clock not set: measurements timed from boot only (set it: time)\n");
+    }
+
     atomic_set(&acq_left, N_SENSORS);
     atomic_clear(&st_writes);
     atomic_clear(&st_errors);

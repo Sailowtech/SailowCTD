@@ -12,6 +12,7 @@
 #include "protocols/calibration.h"
 #include "protocols/ble.h"
 #include "protocols/report.h"
+#include "protocols/rtc_clock.h"
 
 #include <string.h>
 #include <stdlib.h>
@@ -85,6 +86,7 @@ static void print_help(void)
            "  status            state of the SD card and the sensor buses\n"
            "  sensors           connected sensors: quantities, units, rate, channel\n"
            "  period [n ms]     lists the periods, or sets sensor n's period (0 = default)\n"
+           "  time [date]       prints the clock, or sets it: time 2026-12-15 14:03:22 (UTC)\n"
            "  help              this help\n"
            "  tx <n> <text>     sends raw text to sensor n:", ACQ_DEFAULT_S, ACQ_MAX_S);
     for (int i = 0; i < N_SENSORS; i++) {
@@ -167,6 +169,8 @@ int main(void)
             }
         } else if (strcmp(cmd, "period") == 0 || strncmp(cmd, "period ", 7) == 0) {
             acquisition_period_command(cmd + 6, printk);
+        } else if (strcmp(cmd, "time") == 0 || strncmp(cmd, "time ", 5) == 0) {
+            rtc_clock_command(cmd + 4, printk);
         } else if (strcmp(cmd, "cal") == 0) {
             if (!acquisition_reserve()) {
                 printk("! acquisition running: stop it first (stop)\n");

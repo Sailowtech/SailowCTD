@@ -22,6 +22,13 @@
 #define CTD_ID_SENSOR(id)      ((id) & 0xFF)
 #define CTD_ID_FIELD(id)       ((id) >> 8)
 
+/* Time record (start and end of every acquisition, if the DS3231 clock is
+ * set): links the boot-relative t_ms of the measurements to the real time.
+ * t_ms = uptime at the start of a second, value = that second in Unix time
+ * (UTC, read as uint32). Measurement at t: unix = value + (t - t_ms) / 1000,
+ * using the last time record before it in the file (same power-up). */
+#define CTD_ID_TIME            0xFFFFu
+
 /* One record: 16 bytes */
 struct ctd_rec {
 	uint16_t magic;   /* CTD_MAGIC */
@@ -39,6 +46,9 @@ int ctd_storage_write(uint16_t id, uint32_t t_ms, int32_t value);
 
 /** Reads record idx. 0 on success, -ENODATA past the end, -EBADMSG on a bad CRC. */
 int ctd_storage_read(uint32_t idx, struct ctd_rec *out);
+
+/** Appends a time record (CTD_ID_TIME). Same errors as ctd_storage_write(). */
+int ctd_storage_write_time(uint32_t t_ms, int64_t unix_s);
 
 /** Number of records written. */
 uint32_t ctd_storage_count(void);

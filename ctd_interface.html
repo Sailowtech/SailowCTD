@@ -173,6 +173,11 @@
   .st-idle .ic { color: var(--idle); }
   .st-warn .ic { color: var(--warning); }
   .status-empty { color: var(--text-secondary); }
+  .clock { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--grid); }
+  .clock .row { align-items: center; flex-wrap: wrap; gap: 8px; }
+  .clock .msg { font-size: 12.5px; margin: 6px 0 0; color: var(--text-secondary); }
+  .clock .msg.ok { color: var(--good-text); }
+  .clock .msg.err, .clock .msg.warn { color: var(--critical); }
 
   .btns { display: flex; flex-wrap: wrap; gap: 8px; }
   .duration { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
@@ -286,6 +291,12 @@
     <section class="card">
       <h2>Status <span class="right"><button id="btnStatus" disabled>Refresh</button></span></h2>
       <div id="status"><div class="status-empty">Connect the board to see its status.</div></div>
+      <div id="clockBox" class="clock" hidden>
+        <div class="row">
+          <button id="btnClock" disabled title="Sets the probe's clock (DS3231) to this computer's time">Set clock to this computer's time</button>
+        </div>
+        <p id="clockMsg" class="msg"></p>
+      </div>
     </section>
 
     <section class="card">
@@ -350,7 +361,7 @@
       <div id="recSummary" class="empty">Click "Read measurements" to fetch the contents of the SD card.</div>
       <div class="table-wrap" id="recWrap" hidden>
         <table>
-          <thead><tr><th>#</th><th>Sensor</th><th>Quantity</th><th>Time (s)</th><th>Value</th></tr></thead>
+          <thead><tr><th>#</th><th>Sensor</th><th>Quantity</th><th>Time</th><th>Value</th></tr></thead>
           <tbody id="recBody"></tbody>
         </table>
       </div>
@@ -648,7 +659,8 @@ function setEnabled(on) {
     if (usbOnly) $(id).disabled = true;
   }
   for (const el of document.querySelectorAll(".usb-only")) el.hidden = !usbOnly;
-  if (!on) periodPending = null;
+  if (!on) { periodPending = null; clockPending = false; clockMsg = null; clock = { state: "unknown" }; }
+  renderClock();
   refreshButtons();
   if (sensorInfo.length) renderSensors();
 }
@@ -706,6 +718,12 @@ function handleLine(raw) {
     periodReply(m[1], +m[2]);
   } else if (line.startsWith("! period:")) {
     periodError(line.slice(9).trim());
+  } else if ((m = line.match(/^Time( set)?: (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) UTC/))) {
+    clockReply(m[2], !!m[1]);
+  } else if (line.startsWith("! time:")) {
+    clockError(line.slice(7).trim());
+  } else if (line.startsWith("Unknown command") && clockPending) {
+    clockError("this firmware cannot set the clock: update it.");
   } else if (line.startsWith("Unknown command") && periodPending !== null) {
     periodError("this firmware cannot change the period: update it.");
   } else if (line === "Memory cleared" || line === "Memoire videe") {
@@ -721,6 +739,10 @@ function handleLine(raw) {
 
 function handleDump(line) {
   let m;
+  if ((m = line.match(/^(\d+): time t=(\d+) ms unix=(\d+)$/))) {
+    dump.rows.push({ idx: +m[1], time: true, t: +m[2], unix: +m[3] });
+    return true;
+  }
   if ((m = line.match(/^(\d+): s=(\d+) f=(\d+) t=(\d+) ms value=(-?\d+)$/))) {
     dump.rows.push({ idx: +m[1], s: +m[2], f: +m[3], t: +m[4], v: +m[5] / 1000 });
     if (dump.rows.length % 200 === 0) {
@@ -730,7 +752,7 @@ function handleDump(line) {
   }
   if ((m = line.match(/^(\d+): (?:erreur|error) (-?\d+)$/))) { dump.errors++; return true; }
   if (line.startsWith("--- end ---") || line.startsWith("--- fin ---")) {
-    records = dump.rows;
+    records = dateRecords(dump.rows);
     const errs = dump.errors;
     dump = null;
     logLine("(" + records.length + " record(s) read" + (errs ? ", " + errs + " unreadable" : "") + ")", "sys");
@@ -738,6 +760,30 @@ function handleDump(line) {
     return true;
   }
   return false;
+}
+
+/* Real time of each measurement: the probe writes a time record (uptime of a
+ * second tick + that second in Unix time) at the start and end of every
+ * acquisition, if its clock is set. A measurement takes the last time record
+ * before it from the same power-up. The board restarted (new uptime count) when t
+ * steps back a lot, or drops below the first time record of the power-up (every
+ * measurement of an acquisition comes after its start record). */
+const REBOOT_STEP_MS = 10000;
+
+function dateRecords(rows) {
+  let anchor = null, first = null, maxT = -1;
+  const out = [];
+  for (const r of rows) {
+    if (r.t + REBOOT_STEP_MS < maxT || (first !== null && r.t < first)) {
+      anchor = null; first = null; maxT = r.t;
+    } else {
+      maxT = Math.max(maxT, r.t);
+    }
+    if (r.time) { anchor = r; if (first === null) first = r.t; continue; }
+    r.utc = anchor ? anchor.unix * 1000 + (r.t - anchor.t) : null;
+    out.push(r);
+  }
+  return out;
 }
 
 /* Calibration questions: the line does not end with \n */
@@ -771,7 +817,8 @@ function hidePrompt() { $("prompt").classList.remove("show"); }
 const statusRows = new Map();
 
 function setStatus(key, text) {
-  let cls = "st-idle", icon = "–";
+  let cls = "st-idle", icon = "–", m;
+  if (key === "RTC DS3231") clock = { state: /ABSENT|ERROR/.test(text) ? "absent" : "old" };
   if (key === "Sensors") {
     /* "1/2 branche(s)  <- RINKO FT absent, EZO-EC OK" */
     const m = text.match(/^(\d+)\/(\d+)[^<]*(?:<-\s*(.*))?$/);
@@ -793,6 +840,12 @@ function setStatus(key, text) {
     /* clock present, but time not set (yet) */
     cls = "st-warn"; icon = "!";
     text = "present · time not set (never set, or lost for lack of a coin cell)";
+    clock = { state: "unset" };
+  } else if (key === "RTC DS3231" && (m = text.match(/^OK, (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) UTC/))) {
+    const off = clockOffset(m[1]);
+    clock = { state: "ok", offset: off };
+    cls = Math.abs(off) > 2 ? "st-warn" : "st-ok"; icon = Math.abs(off) > 2 ? "!" : "✓";
+    text = fmtLocal(utcToMs(m[1])) + " (your time zone) · " + offsetText(off);
   } else if (/^OK/.test(text)) {
     const missing = /\((absent|ERROR[^)]*|unknown|ignored[^)]*)\)/.test(text);
     cls = missing ? "st-warn" : "st-ok"; icon = missing ? "!" : "✓";
@@ -802,6 +855,92 @@ function setStatus(key, text) {
   text = text.replace(/ERROR (-?\d+)/g, (s, n) => s + (ERRNO[-n] ? " – " + ERRNO[-n] : ""));
   statusRows.set(key, { cls, icon, text: text.replace(/\s*<-\s*/, " · sensor ") });
   renderStatus();
+  if (key === "RTC DS3231") renderClock();
+}
+
+/* ------------------------------------------------------------------ */
+/* Probe clock (DS3231): shown in the status, set from this computer  */
+/* ------------------------------------------------------------------ */
+
+let clock = { state: "unknown" };   /* unknown | ok | unset | absent | old (firmware without "time") */
+let clockPending = false;
+let clockMsg = null;                /* { cls, text } */
+
+/* "2026-12-15 14:03:22" (UTC) -> ms since 1970 */
+function utcToMs(s) { return Date.parse(s.replace(" ", "T") + "Z"); }
+
+/* probe clock minus this computer's, in s (the probe gives whole seconds) */
+function clockOffset(s) { return Math.round((utcToMs(s) - Date.now()) / 1000); }
+
+function offsetText(off) {
+  if (Math.abs(off) <= 1) return "same as this computer";
+  const a = Math.abs(off);
+  const d = a < 120 ? a + " s" : a < 7200 ? Math.round(a / 60) + " min" : a < 172800 ? Math.round(a / 3600) + " h"
+          : Math.round(a / 86400) + " days";
+  return d + (off > 0 ? " ahead of" : " behind") + " this computer";
+}
+
+function pad(n, w = 2) { return String(n).padStart(w, "0"); }
+
+/* local date and time: "2026-12-15 15:03:22" (+ ".123" with ms) */
+function fmtLocal(ms, withMs = false) {
+  const d = new Date(ms);
+  return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " +
+         pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds()) +
+         (withMs ? "." + pad(d.getMilliseconds(), 3) : "");
+}
+
+/* same in UTC, for the CSV */
+function fmtUtc(ms) {
+  return new Date(ms).toISOString().replace("T", " ").replace("Z", "");
+}
+
+function renderClock() {
+  const box = $("clockBox"), btn = $("btnClock"), msg = $("clockMsg");
+  box.hidden = !linked() || clock.state === "unknown";
+  if (box.hidden) return;
+  btn.disabled = clockPending || acq.running || clock.state === "absent" || clock.state === "old";
+  let m = clockMsg;
+  if (!m) {
+    if (clock.state === "absent") m = { cls: "err", text: "No clock module answering: check the DS3231 and its coin cell." };
+    else if (clock.state === "old") m = { cls: "", text: "Update the firmware to set the clock from here." };
+    else if (clock.state === "unset") m = { cls: "warn", text: "The clock is not set: measurements only get a time since power-up. Set it before an acquisition." };
+    else if (acq.running) m = { cls: "", text: "Stop the acquisition to set the clock." };
+    else if (clock.state === "ok" && Math.abs(clock.offset) > 2) m = { cls: "warn", text: "The probe's clock is off: set it before an acquisition." };
+    else m = { cls: "", text: "Measurements are dated with this clock (kept in UTC by its coin cell)." };
+  }
+  msg.className = "msg" + (m.cls ? " " + m.cls : "");
+  msg.textContent = m.text;
+}
+
+$("btnClock").onclick = () => {
+  const now = Date.now();
+  clockPending = true;
+  clockMsg = { cls: "", text: "Setting the clock…" };
+  renderClock();
+  /* "<unix>.<ms>": the probe waits for the next whole second, so it is right to a few ms
+   * plus the link delay */
+  send("time " + Math.floor(now / 1000) + "." + pad(now % 1000, 3));
+};
+
+function clockReply(utc, set) {
+  const off = clockOffset(utc);
+  clock = { state: "ok", offset: off };
+  if (set) {
+    clockPending = false;
+    clockMsg = { cls: "ok", text: "Clock set: " + fmtLocal(utcToMs(utc)) + " (your time zone)." };
+    setTimeout(() => { clockMsg = null; renderClock(); }, 8000);
+  }
+  setStatus("RTC DS3231", "OK, " + utc + " UTC");
+}
+
+function clockError(text) {
+  if (/clock not answering/.test(text)) clock = { state: "absent" };
+  if (/update it/.test(text)) clock = { state: "old" };
+  clockPending = false;
+  clockMsg = { cls: "err", text: "Not set: " + text };
+  renderClock();
+  setTimeout(() => { clockMsg = null; renderClock(); }, 8000);
 }
 
 function renderStatus() {
@@ -1231,20 +1370,22 @@ function periodError(text) {
 /* End-of-acquisition report ("stats" lines from the board)           */
 /* ------------------------------------------------------------------ */
 
-let acqReport = { sensors: {}, storage: null, lines: [] };
+let acqReport = { sensors: {}, storage: null, clock: null, lines: [] };
 
 function acqStat(name, text) {
   const kv = {};
   for (const [, k, v] of text.matchAll(/(\w+)=(\S+)/g)) kv[k] = v;
   acqReport.lines.push("stats " + name + ": " + text);
-  if (name === "storage") acqReport.storage = kv; else acqReport.sensors[name] = kv;
+  if (name === "storage") acqReport.storage = kv;
+  else if (name === "clock") acqReport.clock = kv;
+  else acqReport.sensors[name] = kv;
   renderReport();
 }
 
 function renderReport() {
   const box = $("acqReport");
   const names = Object.keys(acqReport.sensors);
-  box.hidden = !names.length && !acqReport.storage;
+  box.hidden = !names.length && !acqReport.storage && !acqReport.clock;
   if (box.hidden) return;
   box.innerHTML = "";
 
@@ -1287,6 +1428,17 @@ function renderReport() {
     if (+s.errors > 0 || +s.lost > 0) p.style.color = "var(--critical)";
     box.appendChild(p);
   }
+  const c = acqReport.clock;
+  if (c && c.start && c.end) {
+    const t0 = Date.parse(c.start), t1 = Date.parse(c.end);
+    const drift = +c.uptime_drift_ms;
+    const ppm = t1 > t0 ? drift / (t1 - t0) * 1e6 : null;     /* parts per million */
+    const p = document.createElement("p");
+    p.textContent = "Clock: " + fmtLocal(t0) + " → " + fmtLocal(t1).slice(11) + " (your time zone). "
+      + "Board timer vs clock: " + (drift > 0 ? "+" : "") + drift + " ms"
+      + (ppm !== null && t1 - t0 >= 60000 ? " (" + (ppm > 0 ? "+" : "") + ppm.toFixed(0) + " ppm)" : "") + ".";
+    box.appendChild(p);
+  }
 }
 
 /* Tabs */
@@ -1316,24 +1468,31 @@ function renderRecords(errs = 0) {
     const n = fieldName(r.s, r.f);
     const tr = document.createElement("tr");
     for (const [txt, num] of [[r.idx, true], [n.name, false], [n.field + (n.unit ? " (" + n.unit + ")" : ""), false],
-                              [(r.t / 1000).toFixed(3), true], [fmt(r.v), true]]) {
+                              [r.utc !== null ? fmtLocal(r.utc, true).slice(11) : "+" + (r.t / 1000).toFixed(3) + " s", true],
+                              [fmt(r.v), true]]) {
       const td = document.createElement("td"); td.textContent = txt; if (num) td.className = "num";
       tr.appendChild(td);
     }
+    tr.children[3].title = r.utc !== null ? fmtLocal(r.utc, true) + " (your time zone)"
+                                          : "No real time: clock not set. Time since power-up.";
     frag.appendChild(tr);
   }
   body.appendChild(frag);
   $("recWrap").hidden = false;
+  const undated = records.filter((r) => r.utc === null).length;
   $("recSummary").textContent = records.length + " record(s)" +
     (errs ? ", " + errs + " unreadable" : "") +
+    (undated ? ", " + (undated === records.length ? "all" : undated) + " without a real time (clock not set: time since power-up)" : "") +
     (records.length > shown.length ? " — the last " + shown.length + " are shown, the CSV has them all." : ".");
 }
 
 $("btnCsv").onclick = () => {
-  const lines = ["index;sensor;sensor_name;field;quantity;unit;time_ms;value"];
+  const lines = ["index;sensor;sensor_name;field;quantity;unit;time_ms;utc_time;local_time;value"];
   for (const r of records) {
     const n = fieldName(r.s, r.f);
-    lines.push([r.idx, r.s, n.name, r.f, n.field, n.unit, r.t, String(r.v).replace(".", ",")].join(";"));
+    lines.push([r.idx, r.s, n.name, r.f, n.field, n.unit, r.t,
+                r.utc !== null ? fmtUtc(r.utc) : "", r.utc !== null ? fmtLocal(r.utc, true) : "",
+                String(r.v).replace(".", ",")].join(";"));
   }
   /* ; and decimal comma: opens directly in French-locale Excel */
   const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
@@ -1417,7 +1576,7 @@ function acqStarted(durS) {
   Object.values(sensorNames).forEach((n) => acqRunning.add(n));
   if (!acqRunning.size) Object.keys(FIELDS).forEach((n) => acqRunning.add(n));
   Object.assign(acq, { running: true, startT: Date.now(), durS, stopped: false });
-  acqReport = { sensors: {}, storage: null, lines: [] };
+  acqReport = { sensors: {}, storage: null, clock: null, lines: [] };
   renderReport();
   if (sensorInfo.length) renderSensors();
   clearInterval(acq.timer);
@@ -1466,6 +1625,7 @@ function updateAcqState() {
 function refreshButtons() {
   const on = linked();
   $("btnStart").disabled = !on || acq.running;
+  renderClock();
   $("btnStop").disabled = !on || !acq.running;
   for (const el of [$("duration"), $("durUnit"), ...document.querySelectorAll(".presets button")]) {
     el.disabled = !on || acq.running;

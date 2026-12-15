@@ -25,7 +25,7 @@ Project carried out with the SENSE lab (EPFL) and the Sailowtech association.
 | MAX3232 | RS-232 port for professional sensors (e.g. JFE RINKO FT) |
 | SC16IS752 + 1.8432 MHz crystal | Two extra UARTs over I2C, with exact baud rates |
 | microSD socket (SPI) | Data storage |
-| DS3231 header | Real-time clock (not used by the firmware yet) |
+| DS3231 header | Real-time clock (Adafruit module, CR1220 coin cell): dates the measurements |
 | USB-C, JST GH connectors, SWD header | Console / web interface, locking sensor connectors, programming |
 
 Datasheets (from the manufacturers, not copied into this repository):
@@ -117,11 +117,12 @@ Over the USB-C port (USB CDC ACM, any baud rate):
 | `status` | SD card and sensor bus status |
 | `sensors` | connected sensors: quantities, units, sampling rate, bus |
 | `period [n ms]` | list the measurement periods, or set sensor `n`'s period in ms (`0` = profile default); kept until reboot, refused during an acquisition |
+| `time [date]` | print the clock (UTC), or set it: `time 2026-12-15 14:03:22` (UTC) or `time <unix seconds>` |
 | `tx <n> <text>` | send raw text to sensor `n` |
 | `help` | list the commands |
 
 Over Bluetooth LE the probe advertises as **`CTD`** with the Nordic UART Service and accepts
-`start [s]`, `stop`, `read`, `reset`, `status`, `sensors`, `period` and `help`. Answers use the same
+`start [s]`, `stop`, `read`, `reset`, `status`, `sensors`, `period`, `time` and `help`. Answers use the same
 text as the USB console, and during an acquisition the live values and start/end messages are
 also sent over Bluetooth. One command per write; commands are queued and run in order.
 Calibration and `tx` are USB only.
@@ -131,6 +132,7 @@ storage, for example:
 
 ```
 stats EZO-EC: requests=600 ok=600 timeouts=0 errors=0 late=0 reply_ms=598/603/641 period_ms=1000
+stats clock: start=2026-12-15T14:03:22Z end=2026-12-15T14:13:22Z uptime_drift_ms=-12
 stats storage: writes=2400 errors=0 write_ms_max=38 queue_peak=6/128 lost=0
 ```
 
@@ -138,7 +140,9 @@ stats storage: writes=2400 errors=0 write_ms_max=38 queue_peak=6/128 lost=0
   keeps its grid instead of firing the next requests back to back);
 - `reply_ms`: time from the request to the complete reply, min/avg/max over valid replies;
 - `write_ms_max`: slowest SD card write; `queue_peak`: most values waiting to be written;
-  `lost`: values dropped because the queue was full.
+  `lost`: values dropped because the queue was full;
+- `uptime_drift_ms`: how much the board's own timer (32 kHz crystal) counted more (> 0) or less
+  than the DS3231 over the acquisition. Only printed when the clock is set.
 
 ### Data format
 
@@ -152,7 +156,18 @@ Measurements are appended to `CTD.BIN` on the microSD card (FAT). Each record is
 | `value` | `int32` | value in milli-units |
 | `crc` | `uint32` | CRC32 of the four fields above |
 
-The web interface can read the records back and export them as CSV.
+**Real time.** The DS3231 clock keeps UTC on its CR1220 coin cell. Set it once from the web
+page (*Set clock to this computer's time*) or with `time`. At the start and the end of every
+acquisition, if the clock is set, the probe waits for the clock's next second tick and appends
+a **time record**: `id = 0xFFFF`, `t_ms` = the board's uptime at that tick, `value` = that
+second in Unix time (UTC, read as `uint32`). A measurement's real time is then
+`value + (t_ms_measurement - t_ms_time_record) / 1000`, using the last time record before it
+from the same power-up (the uptime restarts at every power-up). `read` prints them as
+`N: time t=... ms unix=...`. Without a set clock, no time record is written and the
+measurements keep their time since power-up only.
+
+The web interface can read the records back and export them as CSV, with the real time of each
+measurement in UTC and in the computer's time zone (`utc_time`, `local_time`).
 
 ## Web interface
 
@@ -162,7 +177,8 @@ in Chrome on Android, not on iOS). Nothing to install. Over Bluetooth, guided ca
 raw commands are disabled. The page has two tabs:
 
 - **Dashboard**
-  - board status (SD card, sensor buses)
+  - board status (SD card, clock, sensor buses), the probe clock compared with the computer's,
+    and a button to set the clock to the computer's time
   - acquisition: choose a duration, start / stop, follow the progress, see live values,
     and the end-of-acquisition report
   - guided calibration: the probe leads each step, answers are given with buttons
@@ -172,13 +188,12 @@ raw commands are disabled. The page has two tabs:
 
 ## Status and known limitations
 
-- **Time:** records are timestamped in milliseconds since boot. They are not absolute dates,
-  and the counter restarts at every power-up. DS3231 support (with its coin cell) and a
-  "session start" record are planned.
+- **Time:** measurements carry the board's uptime in ms; their real time comes from the
+  DS3231 time records written at the start and end of each acquisition (see *Data format*).
+  The DS3231's square-wave output (SQW) is not used.
 - **RS-232:** the MAX3232 stage needs a rework on the current PCB; the RINKO FT is not validated yet.
 - **Metadata:** there is no form yet to enter cast metadata (site, GPS position, operator,
-  notes) before an acquisition, and none is written to the SD card. Planned together with the
-  DS3231 support, in the "session start" record.
+  notes) before an acquisition, and none is written to the SD card.
 - **Phase 2:** connected mode with the Sailowtech weather station and validation against a reference CTD.
 
 ## License

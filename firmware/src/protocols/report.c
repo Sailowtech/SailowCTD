@@ -1,48 +1,18 @@
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
-#include <zephyr/drivers/i2c.h>
 
 #include "report.h"
 #include "acquisition.h"
 #include "../sensors/sensor_profile.h"
 #include "sensor_bus.h"
 #include "../storage/ctd_storage.h"
-
-/* DS3231 clock (module on the RTC_DS3231 connector, sensor I2C bus).
- * Not used yet to timestamp measurements: we only check that it answers,
- * and whether it kept the time (OSF bit of the status register: 1 if the
- * oscillator stopped, e.g. power loss without a coin cell). */
-#define DS3231_ADDR        0x68
-#define DS3231_REG_STATUS  0x0F
-#define DS3231_OSF         BIT(7)
-
-static void rtc_status(report_out_t out)
-{
-    const struct device *i2c = DEVICE_DT_GET(DT_ALIAS(sensor_i2c));
-    uint8_t st;
-
-    out("RTC DS3231     : ");
-    if (!device_is_ready(i2c)) {
-        out("ERROR I2C bus unavailable\n");
-        return;
-    }
-    if (i2c_reg_read_byte(i2c, DS3231_ADDR, DS3231_REG_STATUS, &st) != 0) {
-        out("ABSENT (no reply at address 0x%02x)\n", DS3231_ADDR);
-        return;
-    }
-    if (st & DS3231_OSF) {
-        /* stays at 1 until the firmware sets the time, even with a coin cell */
-        out("OK, time not set (never set, or lost without a coin cell)\n");
-    } else {
-        out("OK, time kept\n");
-    }
-}
+#include "rtc_clock.h"
 
 void report_status(report_out_t out)
 {
     ctd_storage_print_status(out);
     sensor_bus_print_status(out, !acquisition_running());
-    rtc_status(out);
+    rtc_clock_status(out);
 }
 
 void report_sensors(report_out_t out)
