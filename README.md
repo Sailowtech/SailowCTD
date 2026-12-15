@@ -30,8 +30,9 @@ Project carried out with the SENSE lab (EPFL) and the Sailowtech association.
 
 Datasheets (from the manufacturers, not copied into this repository):
 
-- [ISP1807 module (Insight SiP)](https://insightsip.com/bluetooth-modules/isp1807/)
+- [ISP1807 module (Insight SiP)](https://www.insightsip.com/fichiers_insightsip/pdf/ble/ISP1807/isp_ble_DS1807.pdf)
 - [TPS629210 buck converter (TI)](https://www.ti.com/lit/ds/symlink/tps629210.pdf)
+- [MAX3232 Breakout](https://www.mouser.ch/datasheet/3/888/1/ICB_MAX3232.pdf)
 - [MAX3232 RS-232 transceiver (TI)](https://www.ti.com/lit/ds/symlink/max3232.pdf)
 - [SC16IS752 / SC16IS762 dual UART bridge (NXP)](https://www.nxp.com/docs/en/data-sheet/SC16IS752_SC16IS762.pdf)
 - [DS3231 precision RTC breakout (Adafruit)](https://learn.adafruit.com/adafruit-ds3231-precision-rtc-breakout)
