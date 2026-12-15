@@ -253,6 +253,7 @@ static void ble_help(void)
     ble_out("  reset      erases the measurements\n");
     ble_out("  status     state of the SD card, the buses and the sensors\n");
     ble_out("  sensors    one sheet per sensor\n");
+    ble_out("  period [n ms]  lists or sets the periods (0 = default)\n");
     ble_out("  help       this help\n");
     ble_out("(calibration and tx: through the USB console)\n");
 }
@@ -281,6 +282,8 @@ static void run_command(const char *cmd)
         report_status(ble_out);
     } else if (strcmp(cmd, "sensors") == 0) {
         report_sensors(ble_out);
+    } else if (strcmp(cmd, "period") == 0 || strncmp(cmd, "period ", 7) == 0) {
+        acquisition_period_command(cmd + 6, ble_out);
     } else if (strcmp(cmd, "help") == 0) {
         ble_help();
     } else {

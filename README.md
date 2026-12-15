@@ -116,14 +116,29 @@ Over the USB-C port (USB CDC ACM, any baud rate):
 | `cal` | guided calibration |
 | `status` | SD card and sensor bus status |
 | `sensors` | connected sensors: quantities, units, sampling rate, bus |
+| `period [n ms]` | list the measurement periods, or set sensor `n`'s period in ms (`0` = profile default); kept until reboot, refused during an acquisition |
 | `tx <n> <text>` | send raw text to sensor `n` |
 | `help` | list the commands |
 
 Over Bluetooth LE the probe advertises as **`CTD`** with the Nordic UART Service and accepts
-`start [s]`, `stop`, `read`, `reset`, `status`, `sensors` and `help`. Answers use the same
+`start [s]`, `stop`, `read`, `reset`, `status`, `sensors`, `period` and `help`. Answers use the same
 text as the USB console, and during an acquisition the live values and start/end messages are
 also sent over Bluetooth. One command per write; commands are queued and run in order.
 Calibration and `tx` are USB only.
+
+At the end of every acquisition the probe prints a report, one line per sensor and one for the
+storage, for example:
+
+```
+stats EZO-EC: requests=600 ok=600 timeouts=0 errors=0 late=0 reply_ms=598/603/641 period_ms=1000
+stats storage: writes=2400 errors=0 write_ms_max=38 queue_peak=6/128 lost=0
+```
+
+- `late`: time slots skipped because a request lasted longer than the period (the schedule
+  keeps its grid instead of firing the next requests back to back);
+- `reply_ms`: time from the request to the complete reply, min/avg/max over valid replies;
+- `write_ms_max`: slowest SD card write; `queue_peak`: most values waiting to be written;
+  `lost`: values dropped because the queue was full.
 
 ### Data format
 
@@ -148,11 +163,12 @@ raw commands are disabled. The page has two tabs:
 
 - **Dashboard**
   - board status (SD card, sensor buses)
-  - acquisition: choose a duration, start / stop, follow the progress, see live values
+  - acquisition: choose a duration, start / stop, follow the progress, see live values,
+    and the end-of-acquisition report
   - guided calibration: the probe leads each step, answers are given with buttons
   - stored measurements: read back the SD card and download them as CSV
 - **Sensors** — one card per connected sensor: bus, baud rate, sampling rate,
-  request, measured quantities and last value
+  request, measured quantities and last value; the measurement period can be changed there
 
 ## Status and known limitations
 

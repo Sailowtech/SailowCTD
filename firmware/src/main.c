@@ -84,6 +84,7 @@ static void print_help(void)
            "  cal               guided calibration\n"
            "  status            state of the SD card and the sensor buses\n"
            "  sensors           connected sensors: quantities, units, rate, channel\n"
+           "  period [n ms]     lists the periods, or sets sensor n's period (0 = default)\n"
            "  help              this help\n"
            "  tx <n> <text>     sends raw text to sensor n:", ACQ_DEFAULT_S, ACQ_MAX_S);
     for (int i = 0; i < N_SENSORS; i++) {
@@ -164,6 +165,8 @@ int main(void)
             } else {
                 printk("No acquisition running\n");
             }
+        } else if (strcmp(cmd, "period") == 0 || strncmp(cmd, "period ", 7) == 0) {
+            acquisition_period_command(cmd + 6, printk);
         } else if (strcmp(cmd, "cal") == 0) {
             if (!acquisition_reserve()) {
                 printk("! acquisition running: stop it first (stop)\n");

@@ -24,6 +24,47 @@ static atomic_t acq_stop;       /* stop request */
 /* Command, period, timeout, bus, checksum and conversion: see the sensor
  * profile (sensors/<sensor>.c). One acquisition thread per sensor. */
 
+/* Period of each sensor: the profile's acq_period_ms at boot, can be changed
+ * with the "period" command between two acquisitions (RAM only). */
+static uint32_t period_ms[N_SENSORS];
+
+/* End-of-acquisition report ("stats" lines), to check the acquisition:
+ * per sensor, filled only by its own acquisition thread. */
+struct acq_stats {
+    uint32_t requests;       /* requests sent */
+    uint32_t ok;             /* valid replies (stored) */
+    uint32_t timeouts;       /* no reply within acq_timeout_ms */
+    uint32_t errors;         /* other errors (bus, checksum, parse) */
+    uint32_t late;           /* time slots skipped because a request overran its period */
+    uint32_t reply_min_ms;   /* request -> complete reply, valid replies only */
+    uint32_t reply_max_ms;
+    uint64_t reply_sum_ms;
+};
+static struct acq_stats stats[N_SENSORS];
+
+/* Storage side, shared by every sensor (reset by acquisition_trigger()). */
+static atomic_t st_writes;      /* values written to the SD card */
+static atomic_t st_errors;      /* failed writes */
+static atomic_t st_write_max;   /* longest write, in ms (fs_sync included) */
+static atomic_t st_queue_peak;  /* most values waiting in sample_q at once */
+static atomic_t st_lost;        /* values dropped because sample_q was full */
+static atomic_t st_queued;      /* values put in sample_q and not dropped */
+static atomic_t acq_left;       /* sensors not finished yet (the last one prints
+                                 * the storage report) */
+
+/* *a = max(*a, v), safe when several threads update it */
+static void atomic_max(atomic_t *a, atomic_val_t v)
+{
+    atomic_val_t old;
+
+    do {
+        old = atomic_get(a);
+        if (v <= old) {
+            return;
+        }
+    } while (!atomic_cas(a, old, v));
+}
+
 struct sample {
     uint16_t id;      /* CTD_ID(sensor, field) */
     uint32_t t_ms;
@@ -47,6 +88,56 @@ static void acq_log(const char *fmt, ...)
 static struct k_sem start_sem[N_SENSORS];   /* one "start" per sensor */
 K_MSGQ_DEFINE(sample_q, sizeof(struct sample), 128, 4);
 
+static void print_sensor_stats(int idx)
+{
+    const struct acq_stats *s = &stats[idx];
+
+    if (s->ok) {
+        acq_log("stats %s: requests=%u ok=%u timeouts=%u errors=%u late=%u "
+                "reply_ms=%u/%u/%u period_ms=%u\n",
+                sensors[idx]->name, s->requests, s->ok, s->timeouts, s->errors, s->late,
+                s->reply_min_ms, (uint32_t)(s->reply_sum_ms / s->ok), s->reply_max_ms,
+                period_ms[idx]);
+    } else {
+        acq_log("stats %s: requests=%u ok=0 timeouts=%u errors=%u late=%u "
+                "reply_ms=-/-/- period_ms=%u\n",
+                sensors[idx]->name, s->requests, s->timeouts, s->errors, s->late,
+                period_ms[idx]);
+    }
+}
+
+/* Called by the last sensor to finish: waits (2 s max) until every queued
+ * value is written, then prints the storage report. */
+static void print_storage_stats(void)
+{
+    for (int i = 0; i < 200; i++) {
+        if (atomic_get(&st_writes) + atomic_get(&st_errors) >= atomic_get(&st_queued)) {
+            break;
+        }
+        k_msleep(10);
+    }
+    acq_log("stats storage: writes=%d errors=%d write_ms_max=%d queue_peak=%d/%u lost=%d\n",
+            (int)atomic_get(&st_writes), (int)atomic_get(&st_errors),
+            (int)atomic_get(&st_write_max), (int)atomic_get(&st_queue_peak),
+            k_msgq_num_free_get(&sample_q) + k_msgq_num_used_get(&sample_q),
+            (int)atomic_get(&st_lost));
+}
+
+/* End of a sensor's acquisition: its report, then the end line (read by
+ * ctd_interface.html), then the storage report if it is the last one. */
+static void finish_sensor(int idx, bool measured)
+{
+    if (measured) {
+        print_sensor_stats(idx);
+    }
+    acq_log(atomic_get(&acq_stop) ? "Acquisition stopped (%s)\n"
+                                 : "Acquisition finished (%s)\n", sensors[idx]->name);
+    if (atomic_dec(&acq_left) == 1) {
+        print_storage_stats();
+    }
+    atomic_dec(&acq_running);
+}
+
 /* a = index of the sensor in sensors[] */
 static void acq_thread(void *a, void *b, void *c)
 {
@@ -63,18 +154,26 @@ static void acq_thread(void *a, void *b, void *c)
         if (sensor_bus_check(idx)) {
             /* port already taken by another sensor: reported once, nothing is measured */
             acq_log("! %s: ignored (channel already in use, see status)\n", p->name);
-            acq_log("Acquisition finished (%s)\n", p->name);
-            atomic_dec(&acq_running);
+            finish_sensor(idx, false);
             continue;
         }
 
+        struct acq_stats *st = &stats[idx];
+        const uint32_t period = period_ms[idx];   /* cannot change while running */
         int64_t next = k_uptime_get();
         int64_t end  = next + acq_duration_ms;
+
+        *st = (struct acq_stats){ .reply_min_ms = UINT32_MAX };
 
         while (next < end && !atomic_get(&acq_stop)) {
             uint32_t t = k_uptime_get_32();
             int n = sensor_bus_query(p, resp, sizeof(resp), K_MSEC(p->acq_timeout_ms));
+            uint32_t reply_ms = k_uptime_get_32() - t;
 
+            st->requests++;
+            if (n == -ETIMEDOUT) {
+                st->timeouts++;
+            }
             if (n == 0) {
                 n = p->parse(resp, vals, ACQ_MAX_FIELDS);   /* checksum + conversion */
                 if (n > 0) {
@@ -96,6 +195,11 @@ static void acq_thread(void *a, void *b, void *c)
             }
 
             if (n > 0) {
+                st->ok++;
+                st->reply_sum_ms += reply_ms;
+                st->reply_min_ms = MIN(st->reply_min_ms, reply_ms);
+                st->reply_max_ms = MAX(st->reply_max_ms, reply_ms);
+
                 /* one record per field, same t_ms */
                 for (int f = 0; f < n; f++) {
                     struct sample s = { .id = CTD_ID(idx, f),
@@ -105,25 +209,41 @@ static void acq_thread(void *a, void *b, void *c)
                     /* queue full: drop the oldest */
                     if (k_msgq_put(&sample_q, &s, K_NO_WAIT) != 0) {
                         struct sample old;
-                        k_msgq_get(&sample_q, &old, K_NO_WAIT);
+
+                        if (k_msgq_get(&sample_q, &old, K_NO_WAIT) == 0) {
+                            atomic_dec(&st_queued);
+                            atomic_inc(&st_lost);
+                        }
                         k_msgq_put(&sample_q, &s, K_NO_WAIT);
                         acq_log("! queue full, sample lost\n");
                     }
+                    atomic_inc(&st_queued);
+                    atomic_max(&st_queue_peak, (atomic_val_t)k_msgq_num_used_get(&sample_q));
                 }
             } else {
+                if (n != -ETIMEDOUT) {
+                    st->errors++;
+                }
                 acq_log("! %s: error %d\n", p->name, n);
             }
 
-            next += p->acq_period_ms;               /* no drift */
+            next += period;                         /* no drift */
+            /* Request longer than the period: skip the missed time slots (counted
+             * as "late") instead of firing the next requests back to back. */
+            int64_t now = k_uptime_get();
+
+            if (now > next) {
+                int64_t missed = (now - next) / period + 1;
+
+                next += missed * period;
+                st->late += (uint32_t)missed;
+            }
             /* wait until the next measurement, interrupted by "stop" */
-            for (int64_t now = k_uptime_get(); now < next && !atomic_get(&acq_stop);
-                 now = k_uptime_get()) {
+            for (; now < next && !atomic_get(&acq_stop); now = k_uptime_get()) {
                 k_msleep((int32_t)MIN(next - now, STOP_POLL_MS));
             }
         }
-        acq_log(atomic_get(&acq_stop) ? "Acquisition stopped (%s)\n"
-                                     : "Acquisition finished (%s)\n", p->name);
-        atomic_dec(&acq_running);
+        finish_sensor(idx, true);
     }
 }
 
@@ -135,10 +255,15 @@ static void store_thread(void *a, void *b, void *c)
 
     while (1) {
         k_msgq_get(&sample_q, &s, K_FOREVER);
+        uint32_t t0 = k_uptime_get_32();
         int rc = ctd_storage_write(s.id, s.t_ms, s.value);
 
+        atomic_max(&st_write_max, (atomic_val_t)(k_uptime_get_32() - t0));
         if (rc) {
+            atomic_inc(&st_errors);
             acq_log("! storage: error %d\n", rc);
+        } else {
+            atomic_inc(&st_writes);
         }
     }
 }
@@ -168,6 +293,7 @@ void acquisition_start(void)
     }
     for (int i = 0; i < N_SENSORS; i++) {
         k_sem_init(&start_sem[i], 0, 1);
+        period_ms[i] = sensors[i]->acq_period_ms;
     }
     k_thread_start(store_tid);
     for (int i = 0; i < N_SENSORS; i++) {
@@ -194,6 +320,13 @@ int acquisition_trigger(uint32_t duration_s)
     }
     acq_duration_ms = duration_s * 1000;
     atomic_clear(&acq_stop);
+    atomic_set(&acq_left, N_SENSORS);
+    atomic_clear(&st_writes);
+    atomic_clear(&st_errors);
+    atomic_clear(&st_write_max);
+    atomic_clear(&st_queue_peak);
+    atomic_clear(&st_lost);
+    atomic_clear(&st_queued);
     for (int i = 0; i < N_SENSORS; i++) {
         k_sem_give(&start_sem[i]);
     }
@@ -253,4 +386,79 @@ bool acquisition_reserve(void)
 void acquisition_release(void)
 {
     atomic_cas(&acq_running, ACQ_RESERVED, 0);
+}
+
+uint32_t acquisition_period(int idx)
+{
+    return (idx >= 0 && idx < N_SENSORS) ? period_ms[idx] : 0;
+}
+
+int acquisition_set_period(int idx, uint32_t ms)
+{
+    if (idx < 0 || idx >= N_SENSORS) {
+        return -EINVAL;
+    }
+    if (ms == 0) {
+        ms = sensors[idx]->acq_period_ms;
+    }
+    if (ms < ACQ_PERIOD_MIN_MS || ms > ACQ_PERIOD_MAX_MS) {
+        return -EINVAL;
+    }
+    /* reserve the sensors so that "start" cannot begin during the change */
+    if (!acquisition_reserve()) {
+        return -EBUSY;
+    }
+    period_ms[idx] = ms;
+    acquisition_release();
+    return 0;
+}
+
+int acquisition_period_command(const char *arg, void (*out)(const char *fmt, ...))
+{
+    char *end;
+
+    while (*arg == ' ') {
+        arg++;
+    }
+    if (*arg == '\0') {
+        for (int i = 0; i < N_SENSORS; i++) {
+            out("period %d %s: %u ms (default %u ms)\n", i, sensors[i]->name,
+                period_ms[i], sensors[i]->acq_period_ms);
+        }
+        return 0;
+    }
+
+    long idx = strtol(arg, &end, 10);
+    unsigned long ms = 0;
+    bool ok = (end != arg && *end == ' ');
+
+    if (ok) {
+        const char *num = end;
+
+        ms = strtoul(num, &end, 10);
+        while (*end == ' ') {
+            end++;
+        }
+        ok = (end != num && *end == '\0');
+    }
+    if (!ok || idx < 0 || idx >= N_SENSORS) {
+        out("usage: period [<n> <ms>]  (n = 0..%d, ms = %u to %u, 0 = default)\n",
+            N_SENSORS - 1, ACQ_PERIOD_MIN_MS, ACQ_PERIOD_MAX_MS);
+        return -EINVAL;
+    }
+
+    int rc = acquisition_set_period((int)idx, ms > ACQ_PERIOD_MAX_MS ? UINT32_MAX : (uint32_t)ms);
+
+    if (rc == -EBUSY) {
+        out("! period: sensors busy (acquisition, calibration or tx), stop first\n");
+    } else if (rc) {
+        out("! period: %lu ms out of range (%u to %u ms, 0 = default)\n",
+            ms, ACQ_PERIOD_MIN_MS, ACQ_PERIOD_MAX_MS);
+    } else {
+        uint32_t mhz = 1000000u / period_ms[idx];
+
+        out("Period %s: %u ms (%u.%03u Hz)\n", sensors[idx]->name, period_ms[idx],
+            mhz / 1000, mhz % 1000);
+    }
+    return rc;
 }

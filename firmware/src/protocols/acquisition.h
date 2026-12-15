@@ -35,4 +35,21 @@ bool acquisition_running(void);
 bool acquisition_reserve(void);
 void acquisition_release(void);
 
+/* Measurement period of sensors[idx], in ms. Starts at the profile's
+ * acq_period_ms and can be changed with acquisition_set_period(); the
+ * change is kept in RAM only (back to the profile value at reboot). */
+#define ACQ_PERIOD_MIN_MS  10
+#define ACQ_PERIOD_MAX_MS  (ACQ_MAX_S * 1000u)
+uint32_t acquisition_period(int idx);
+
+/* Sets the period of sensors[idx] (period_ms = 0: back to the profile value).
+ * 0 on success, -EINVAL (bad index or period out of range), -EBUSY if an
+ * acquisition is running or the sensors are reserved. */
+int acquisition_set_period(int idx, uint32_t period_ms);
+
+/* Text command "period [<n> <ms>]" (arg = what follows "period"): without
+ * argument lists the periods, otherwise sets one. Replies through out
+ * (printk or the BLE output, same signature as report_out_t). */
+int acquisition_period_command(const char *arg, void (*out)(const char *fmt, ...));
+
 #endif

@@ -55,7 +55,8 @@ void report_sensors(report_out_t out)
         if (st == 0) {
             st = sensor_bus_state(p->bus);
         }
-        uint32_t mhz = p->acq_period_ms ? 1000000u / p->acq_period_ms : 0;   /* milli-Hz */
+        uint32_t period = acquisition_period(i);   /* may differ from the profile ("period") */
+        uint32_t mhz = period ? 1000000u / period : 0;   /* milli-Hz */
 
         out("sensor %d: %s\n", i, p->name);
         if (p->description) {
@@ -84,7 +85,8 @@ void report_sensors(report_out_t out)
             }
             out("  presence: %s\n", sensor_bus_presence_str(i, buf, sizeof(buf)));
         }
-        out("  period_ms: %u\n", p->acq_period_ms);
+        out("  period_ms: %u\n", period);
+        out("  default_period_ms: %u\n", p->acq_period_ms);
         out("  frequency: %u.%03u Hz\n", mhz / 1000, mhz % 1000);
         out("  timeout_ms: %u\n", p->acq_timeout_ms);
         out("  request: %s\n", (p->acq_cmd && p->acq_cmd[0]) ? p->acq_cmd : "(listen only)");

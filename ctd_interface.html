@@ -100,6 +100,14 @@
   .kv code, .sc-desc code { font-family: var(--mono); font-size: 12.5px; background: var(--surface-2); border: 1px solid var(--grid); padding: 0 5px; border-radius: 4px; }
   .sc-fields th, .sc-fields td { padding: 5px 8px; }
   .sc-fields { border: 1px solid var(--grid); border-radius: 8px; overflow: hidden; }
+  .period { margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--grid); }
+  .period .row { align-items: center; flex-wrap: wrap; }
+  .period label { font-weight: 600; margin-right: 4px; }
+  .period input { width: 120px; flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+  .period .hz { color: var(--text-secondary); font-variant-numeric: tabular-nums; min-width: 80px; }
+  .period .msg { font-size: 12.5px; margin: 6px 0 0; color: var(--text-secondary); }
+  .period .msg.ok { color: var(--good-text); }
+  .period .msg.err, .period .msg.warn { color: var(--critical); }
 
   button {
     font: inherit; font-weight: 550;
@@ -175,6 +183,16 @@
   .acq-bar { height: 6px; border-radius: 3px; background: var(--grid); margin-top: 10px; overflow: hidden; }
   .acq-bar > div { height: 100%; width: 0; background: var(--accent); border-radius: 3px; transition: width .4s linear; }
   .row { display: flex; gap: 8px; }
+  .report { margin-top: 12px; }
+  .report h3 { font-size: 13px; margin: 0 0 6px; display: flex; align-items: center; gap: 8px; }
+  .report h3 button { margin-left: auto; padding: 3px 9px; font-size: 12px; font-weight: 500; }
+  .report .rs { border: 1px solid var(--grid); border-radius: 8px; padding: 6px 10px; margin-bottom: 6px; }
+  .report .rs b { display: block; margin-bottom: 2px; }
+  .report dl { display: grid; grid-template-columns: auto 1fr; gap: 1px 10px; margin: 0; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .report dt { color: var(--text-secondary); }
+  .report dd { margin: 0; }
+  .report dd.bad { color: var(--critical); font-weight: 600; }
+  .report p { margin: 6px 0 0; font-size: 12.5px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
   .row input { flex: 1; }
 
   .prompt {
@@ -295,6 +313,7 @@
       </div>
       <div id="acqBar" class="acq-bar" hidden><div id="acqFill"></div></div>
       <p id="acqState" class="hint">Pick a duration (1 s to 24 h), then Start.</p>
+      <div id="acqReport" class="report" hidden></div>
     </section>
 
     <section class="card">
@@ -629,7 +648,9 @@ function setEnabled(on) {
     if (usbOnly) $(id).disabled = true;
   }
   for (const el of document.querySelectorAll(".usb-only")) el.hidden = !usbOnly;
+  if (!on) periodPending = null;
   refreshButtons();
+  if (sensorInfo.length) renderSensors();
 }
 
 /* ================================================================== */
@@ -679,6 +700,14 @@ function handleLine(raw) {
     acqFinished(m[2], m[1] === "stopped" || m[1] === "arretee");
   } else if (line.startsWith("! acquisition already running") || line.startsWith("! acquisition deja en cours")) {
     if (!acq.running) acqStarted(0);       /* started elsewhere (Bluetooth...): duration unknown */
+  } else if ((m = line.match(/^stats (.+?): (.*)$/))) {
+    acqStat(m[1], m[2]);
+  } else if ((m = line.match(/^Period (.+?): (\d+) ms/))) {
+    periodReply(m[1], +m[2]);
+  } else if (line.startsWith("! period:")) {
+    periodError(line.slice(9).trim());
+  } else if (line.startsWith("Unknown command") && periodPending !== null) {
+    periodError("this firmware cannot change the period: update it.");
   } else if (line === "Memory cleared" || line === "Memoire videe") {
     records = []; renderRecords();
     $("recSummary").textContent = "SD card erased.";
@@ -1058,6 +1087,8 @@ function renderSensors() {
       card.appendChild(d);
     }
 
+    card.appendChild(periodEditor(s, ok));
+
     const dl = document.createElement("dl"); dl.className = "kv";
     const add = (k, v, code) => {
       const dt = document.createElement("dt"); dt.textContent = k;
@@ -1100,6 +1131,163 @@ function renderSensors() {
 }
 
 $("btnSensors").onclick = () => send("sensors");
+
+/* Period editor of a sensor card ("period <n> <ms>" command). The new period
+ * stays in the board's RAM until it restarts. */
+const PERIOD_MIN_MS = 10, PERIOD_MAX_MS = 86400000;
+const periodDraft = {};       /* idx -> value being typed, kept across re-renders */
+const periodMsg = {};         /* idx -> { cls, text } after the last change */
+let periodPending = null;     /* idx waiting for the board's reply */
+
+function hzText(ms) {
+  if (!(ms > 0)) return "—";
+  const f = 1000 / ms;
+  return f >= 1 ? (+f.toFixed(3)) + " Hz" : "1 / " + (+(ms / 1000).toFixed(1)) + " s";
+}
+
+function periodEditor(s, sensorOk) {
+  const box = document.createElement("div"); box.className = "period";
+  const cur = parseInt(s.period_ms, 10);
+  const def = parseInt(s.default_period_ms, 10);
+  const timeout = parseInt(s.timeout_ms, 10);
+  const editable = linked() && !acq.running && sensorOk && s.period_ms !== undefined;
+
+  const row = document.createElement("div"); row.className = "row";
+  const label = document.createElement("label"); label.textContent = "Period";
+  const id = "period" + s.idx; label.htmlFor = id;
+  const input = document.createElement("input");
+  Object.assign(input, { id, type: "number", min: PERIOD_MIN_MS, max: PERIOD_MAX_MS, step: 1 });
+  input.value = periodDraft[s.idx] ?? (Number.isFinite(cur) ? cur : "");
+  input.disabled = !editable;
+  const unit = document.createElement("span"); unit.textContent = "ms";
+  const hz = document.createElement("span"); hz.className = "hz";
+  const apply = document.createElement("button"); apply.className = "primary"; apply.textContent = "Apply";
+  const reset = document.createElement("button"); reset.textContent = "Default";
+  reset.title = Number.isFinite(def) ? "Back to the profile value (" + def + " ms)" : "Back to the profile value";
+  const msg = document.createElement("p"); msg.className = "msg";
+
+  const refresh = () => {
+    const v = Number(input.value);
+    const valid = Number.isInteger(v) && v >= PERIOD_MIN_MS && v <= PERIOD_MAX_MS;
+    hz.textContent = valid ? "= " + hzText(v) : "";
+    apply.disabled = !editable || !valid || v === cur;
+    reset.disabled = !editable || !Number.isFinite(def) || cur === def;
+    const m = periodMsg[s.idx];
+    if (!editable) {
+      msg.className = "msg";
+      msg.textContent = s.period_ms === undefined ? "Update the firmware to change the period from here."
+        : !linked() ? "Connect the board to change the period."
+        : acq.running ? "Stop the acquisition to change the period."
+        : "The sensor channel is not working.";
+    } else if (input.value !== "" && !valid) {
+      msg.className = "msg err";
+      msg.textContent = "Between " + PERIOD_MIN_MS + " ms and " + PERIOD_MAX_MS / 3600000 + " h.";
+    } else {
+      const short = valid && Number.isFinite(timeout) && v < timeout
+        ? "Shorter than the max reply time (" + timeout + " ms): when the sensor is slower than the "
+          + "period, the next time slot is skipped (counted as \"late\" in the report)." : "";
+      const base = m ? m.text
+        : Number.isFinite(def) && cur !== def ? "Changed from the default (" + def + " ms) until the board restarts."
+        : "Default period of the sensor profile.";
+      msg.className = "msg " + (m ? m.cls : short ? "warn" : "");
+      msg.textContent = base + (short ? " " + short : "");
+    }
+  };
+  const setPeriod = (ms) => {
+    periodPending = s.idx;
+    delete periodMsg[s.idx];
+    send("period " + s.idx + " " + ms);
+    send("sensors");
+  };
+  input.addEventListener("input", () => { periodDraft[s.idx] = input.value; delete periodMsg[s.idx]; refresh(); });
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !apply.disabled) apply.click(); });
+  apply.onclick = () => setPeriod(Number(input.value));
+  reset.onclick = () => { delete periodDraft[s.idx]; setPeriod(0); };
+
+  row.append(label, input, unit, hz, apply, reset);
+  box.append(row, msg);
+  refresh();
+  return box;
+}
+
+function periodReply(name, ms) {
+  const info = sensorInfo.find((x) => x.name === name);
+  const idx = info ? info.idx : periodPending;
+  periodPending = null;
+  if (idx === null || idx === undefined) return;
+  delete periodDraft[idx];
+  periodMsg[idx] = { cls: "ok", text: "Applied: " + ms + " ms (" + hzText(ms) + "), until the board restarts." };
+}
+
+function periodError(text) {
+  const idx = periodPending;
+  periodPending = null;
+  if (idx === null) return;
+  periodMsg[idx] = { cls: "err", text: "Not applied: " + text };
+  if (sensorInfo.length) renderSensors();
+}
+
+/* ------------------------------------------------------------------ */
+/* End-of-acquisition report ("stats" lines from the board)           */
+/* ------------------------------------------------------------------ */
+
+let acqReport = { sensors: {}, storage: null, lines: [] };
+
+function acqStat(name, text) {
+  const kv = {};
+  for (const [, k, v] of text.matchAll(/(\w+)=(\S+)/g)) kv[k] = v;
+  acqReport.lines.push("stats " + name + ": " + text);
+  if (name === "storage") acqReport.storage = kv; else acqReport.sensors[name] = kv;
+  renderReport();
+}
+
+function renderReport() {
+  const box = $("acqReport");
+  const names = Object.keys(acqReport.sensors);
+  box.hidden = !names.length && !acqReport.storage;
+  if (box.hidden) return;
+  box.innerHTML = "";
+
+  const h = document.createElement("h3"); h.textContent = "Last acquisition report";
+  const copy = document.createElement("button"); copy.textContent = "Copy";
+  copy.title = "Copy the raw report lines";
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(acqReport.lines.join("\n")); copy.textContent = "Copied"; }
+    catch (_) { copy.textContent = "Copy failed"; }
+    setTimeout(() => { copy.textContent = "Copy"; }, 1500);
+  };
+  h.appendChild(copy); box.appendChild(h);
+
+  for (const n of names) {
+    const k = acqReport.sensors[n];
+    const card = document.createElement("div"); card.className = "rs";
+    const title = document.createElement("b");
+    title.textContent = n + (k.period_ms ? " — period " + k.period_ms + " ms" : "");
+    const dl = document.createElement("dl");
+    const rows = [
+      ["Requests", k.requests ?? "—", false],
+      ["Valid replies", k.ok ?? "—", k.ok !== undefined && k.ok !== k.requests],
+      ["Timeouts", k.timeouts ?? "—", +k.timeouts > 0],
+      ["Other errors", k.errors ?? "—", +k.errors > 0],
+      ["Skipped slots (late)", k.late ?? "—", +k.late > 0],
+      ["Reply min / avg / max", k.reply_ms && /\d/.test(k.reply_ms) ? k.reply_ms.replace(/\//g, " / ") + " ms" : "—", false],
+    ];
+    for (const [label, value, bad] of rows) {
+      const dt = document.createElement("dt"); dt.textContent = label;
+      const dd = document.createElement("dd"); dd.textContent = value; if (bad) dd.className = "bad";
+      dl.append(dt, dd);
+    }
+    card.append(title, dl); box.appendChild(card);
+  }
+  const s = acqReport.storage;
+  if (s) {
+    const p = document.createElement("p");
+    p.textContent = "SD card: " + s.writes + " value(s) written, " + s.errors + " error(s), slowest write "
+      + s.write_ms_max + " ms, queue peak " + s.queue_peak + ", " + s.lost + " lost.";
+    if (+s.errors > 0 || +s.lost > 0) p.style.color = "var(--critical)";
+    box.appendChild(p);
+  }
+}
 
 /* Tabs */
 document.querySelectorAll(".tab").forEach((b) => {
@@ -1229,6 +1417,9 @@ function acqStarted(durS) {
   Object.values(sensorNames).forEach((n) => acqRunning.add(n));
   if (!acqRunning.size) Object.keys(FIELDS).forEach((n) => acqRunning.add(n));
   Object.assign(acq, { running: true, startT: Date.now(), durS, stopped: false });
+  acqReport = { sensors: {}, storage: null, lines: [] };
+  renderReport();
+  if (sensorInfo.length) renderSensors();
   clearInterval(acq.timer);
   acq.timer = setInterval(updateAcqState, 500);
   updateAcqState();
@@ -1246,6 +1437,7 @@ function acqFinished(name, stopped) {
     $("acqState").textContent = (acq.stopped ? "Acquisition stopped after " : "Acquisition finished (") +
       fmtDur(real) + (acq.stopped ? "." : ").") + " Use \"Read measurements\" to fetch them.";
     refreshButtons();
+    if (sensorInfo.length) renderSensors();
   } else {
     updateAcqState();
   }
