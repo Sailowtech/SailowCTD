@@ -180,6 +180,7 @@ const struct sensor_profile rinko_ft_profile = {
     .acq_cmd = "stdo",
     .acq_period_ms = 1000,           /* the sensor measures about once per second */
     .acq_timeout_ms = 900,           /* < acq_period_ms */
+    .reply_ms = 0,                   /* not measured yet: fill in from the stats */
     .build_request = build_request,
     .parse = parse,
 };

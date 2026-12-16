@@ -29,6 +29,20 @@
  * using the last time record before it in the file (same power-up). */
 #define CTD_ID_TIME            0xFFFFu
 
+/* Metadata of an acquisition (protocols/metadata.c), written at its start,
+ * right after its time record, all with the same t_ms:
+ *   CTD_ID_START  every acquisition: value = its duration in seconds. Marks
+ *                 the start: the records after it belong to this acquisition.
+ *   CTD_ID_LAT    latitude,  in 1e-7 degree (46.5191 -> 465191000)
+ *   CTD_ID_LON    longitude, in 1e-7 degree
+ *   CTD_ID_NOTE   4 bytes of the note (UTF-8), in file order; the bytes are
+ *                 in memory order in value, the last record padded with 0.
+ * IDs 0xFF00 to 0xFFFF are reserved (sensor 255 is never used). */
+#define CTD_ID_START           0xFFFBu
+#define CTD_ID_NOTE            0xFFFCu
+#define CTD_ID_LON             0xFFFDu
+#define CTD_ID_LAT             0xFFFEu
+
 /* One record: 16 bytes */
 struct ctd_rec {
 	uint16_t magic;   /* CTD_MAGIC */

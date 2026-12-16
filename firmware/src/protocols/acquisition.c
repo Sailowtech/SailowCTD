@@ -12,6 +12,7 @@
 #include "../sensors/sensor_profile.h"
 #include "../storage/ctd_storage.h"
 #include "rtc_clock.h"
+#include "metadata.h"
 
 #define ACQ_MAX_FIELDS  16      /* max fields per reply */
 #define STOP_POLL_MS    100     /* how fast "stop" reacts between two measurements */
@@ -42,6 +43,12 @@ struct acq_stats {
     uint64_t reply_sum_ms;
 };
 static struct acq_stats stats[N_SENSORS];
+
+/* Longest valid reply of each sensor in its last acquisition (0 = never
+ * measured, the profile's reply_ms is used instead): lets the "period"
+ * command warn about a period shorter than the sensor's reply time. Written
+ * by the sensor's thread, read by "period" only while no acquisition runs. */
+static uint32_t last_reply_ms[N_SENSORS];
 
 /* Storage side, shared by every sensor (reset by acquisition_trigger()). */
 static atomic_t st_writes;      /* values written to the SD card */
@@ -226,6 +233,7 @@ static void acq_thread(void *a, void *b, void *c)
                 st->reply_sum_ms += reply_ms;
                 st->reply_min_ms = MIN(st->reply_min_ms, reply_ms);
                 st->reply_max_ms = MAX(st->reply_max_ms, reply_ms);
+                last_reply_ms[idx] = st->reply_max_ms;
 
                 /* one record per field, same t_ms */
                 for (int f = 0; f < n; f++) {
@@ -355,6 +363,8 @@ int acquisition_trigger(uint32_t duration_s)
     } else {
         acq_log("! clock not set: measurements timed from boot only (set it: time)\n");
     }
+    /* start record, then the position and note set with "pos" / "note" */
+    metadata_write(clk_start_ok ? (uint32_t)clk_start_ms : k_uptime_get_32(), duration_s);
 
     atomic_set(&acq_left, N_SENSORS);
     atomic_clear(&st_writes);
@@ -429,6 +439,16 @@ uint32_t acquisition_period(int idx)
     return (idx >= 0 && idx < N_SENSORS) ? period_ms[idx] : 0;
 }
 
+uint32_t acquisition_reply_ms(int idx, bool *measured)
+{
+    if (idx < 0 || idx >= N_SENSORS) {
+        *measured = false;
+        return 0;
+    }
+    *measured = (last_reply_ms[idx] != 0);
+    return *measured ? last_reply_ms[idx] : sensors[idx]->reply_ms;
+}
+
 int acquisition_set_period(int idx, uint32_t ms)
 {
     if (idx < 0 || idx >= N_SENSORS) {
@@ -495,6 +515,23 @@ int acquisition_period_command(const char *arg, void (*out)(const char *fmt, ...
 
         out("Period %s: %u ms (%u.%03u Hz)\n", sensors[idx]->name, period_ms[idx],
             mhz / 1000, mhz % 1000);
+
+        /* Period shorter than the reply time: every request overruns its
+         * slot, and the next slots are skipped ("late" in the stats). */
+        bool measured;
+        uint32_t reply = acquisition_reply_ms((int)idx, &measured);
+        uint32_t period = period_ms[idx];
+
+        if (reply != 0 && reply >= period) {
+            uint32_t real = (reply / period + 1) * period;   /* see "late" in the loop */
+            uint32_t min_ms = ROUND_UP(reply + reply / 10, 10); /* reply + 10 % */
+
+            out("! warning: %s replies in %s%u ms (%s): with %u ms, it will measure "
+                "only every %u ms. Use at least %u ms.\n",
+                sensors[idx]->name, measured ? "up to " : "about ", reply,
+                measured ? "last acquisition" : "sensor profile",
+                period, real, min_ms);
+        }
     }
     return rc;
 }

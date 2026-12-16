@@ -13,6 +13,7 @@
 #include "protocols/ble.h"
 #include "protocols/report.h"
 #include "protocols/rtc_clock.h"
+#include "protocols/metadata.h"
 
 #include <string.h>
 #include <stdlib.h>
@@ -87,6 +88,8 @@ static void print_help(void)
            "  sensors           connected sensors: quantities, units, rate, channel\n"
            "  period [n ms]     lists the periods, or sets sensor n's period (0 = default)\n"
            "  time [date]       prints the clock, or sets it: time 2026-12-15 14:03:22 (UTC)\n"
+           "  pos [lat lon]     position of the next acquisition: pos 46.5191 6.6323 (pos clear)\n"
+           "  note [text]       note of the next acquisition, 64 bytes max (note clear)\n"
            "  help              this help\n"
            "  tx <n> <text>     sends raw text to sensor n:", ACQ_DEFAULT_S, ACQ_MAX_S);
     for (int i = 0; i < N_SENSORS; i++) {
@@ -135,7 +138,7 @@ K_THREAD_DEFINE(dtr_tid, 2048, dtr_thread, NULL, NULL, NULL, 7, 0, SYS_FOREVER_M
 
 int main(void)
 {
-    char cmd[64];
+    char cmd[96];           /* "note" + METADATA_NOTE_MAX bytes */
 
     console_init();
     ctd_storage_init(false);
@@ -171,6 +174,10 @@ int main(void)
             acquisition_period_command(cmd + 6, printk);
         } else if (strcmp(cmd, "time") == 0 || strncmp(cmd, "time ", 5) == 0) {
             rtc_clock_command(cmd + 4, printk);
+        } else if (strcmp(cmd, "pos") == 0 || strncmp(cmd, "pos ", 4) == 0) {
+            metadata_pos_command(cmd + 3, printk);
+        } else if (strcmp(cmd, "note") == 0 || strncmp(cmd, "note ", 5) == 0) {
+            metadata_note_command(cmd + 4, printk);
         } else if (strcmp(cmd, "cal") == 0) {
             if (!acquisition_reserve()) {
                 printk("! acquisition running: stop it first (stop)\n");

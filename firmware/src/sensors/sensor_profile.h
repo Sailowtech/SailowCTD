@@ -71,8 +71,12 @@ struct sensor_profile {
     uint32_t baud;              /* UART: baud rate (8N1) */
     const char *eol;            /* UART: end of line of the reply ("\r\n", "\r", "\n") */
     const char *acq_cmd;        /* command sent for each measurement */
-    uint32_t acq_period_ms;
+    uint32_t acq_period_ms;     /* > reply_ms, otherwise slots are skipped ("late") */
     uint32_t acq_timeout_ms;    /* < acq_period_ms */
+    uint32_t reply_ms;          /* usual time from the request to the complete reply:
+                                 * the "reply_ms" of the "stats" line after a "start".
+                                 * Used to warn about a too short "period".
+                                 * 0 = not measured yet */
 
     /* UART, optional: builds the complete frame to send (checksum, eol...).
      * Returns its length, 0 if too long. NULL = acq_cmd + eol. */

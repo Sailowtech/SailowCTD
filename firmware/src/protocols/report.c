@@ -59,6 +59,13 @@ void report_sensors(report_out_t out)
         out("  default_period_ms: %u\n", p->acq_period_ms);
         out("  frequency: %u.%03u Hz\n", mhz / 1000, mhz % 1000);
         out("  timeout_ms: %u\n", p->acq_timeout_ms);
+
+        bool measured;
+        uint32_t reply = acquisition_reply_ms(i, &measured);
+
+        if (reply) {
+            out("  reply_ms: %u (%s)\n", reply, measured ? "measured" : "profile");
+        }
         out("  request: %s\n", (p->acq_cmd && p->acq_cmd[0]) ? p->acq_cmd : "(listen only)");
         for (int f = 0; f < p->n_fields; f++) {
             out("  field %d: %s|%s\n", f, p->fields[f].name, p->fields[f].unit);

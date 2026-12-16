@@ -161,6 +161,16 @@ void ctd_storage_dump(report_out_t out)
 
 		if (rc == 0 && r.id == CTD_ID_TIME) {
 			out("%u: time t=%u ms unix=%u\n", i, r.t_ms, (uint32_t)r.value);
+		} else if (rc == 0 && r.id == CTD_ID_START) {
+			out("%u: start t=%u ms duration=%u\n", i, r.t_ms, (uint32_t)r.value);
+		} else if (rc == 0 && (r.id == CTD_ID_LAT || r.id == CTD_ID_LON)) {
+			out("%u: %s t=%u ms value=%d\n", i,
+			    r.id == CTD_ID_LAT ? "lat" : "lon", r.t_ms, r.value);
+		} else if (rc == 0 && r.id == CTD_ID_NOTE) {
+			const uint8_t *b = (const uint8_t *)&r.value;
+
+			out("%u: note t=%u ms hex=%02x%02x%02x%02x\n", i, r.t_ms,
+			    b[0], b[1], b[2], b[3]);
 		} else if (rc == 0) {
 			out("%u: s=%u f=%u t=%u ms value=%d\n", i, CTD_ID_SENSOR(r.id),
 			    CTD_ID_FIELD(r.id), r.t_ms, r.value);

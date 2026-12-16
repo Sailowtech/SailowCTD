@@ -42,6 +42,11 @@ void acquisition_release(void);
 #define ACQ_PERIOD_MAX_MS  (ACQ_MAX_S * 1000u)
 uint32_t acquisition_period(int idx);
 
+/** Reply time of sensor idx, in ms: the longest valid reply of its last
+ * acquisition (*measured = true), else the profile's reply_ms (*measured =
+ * false). 0 = unknown. Call it while no acquisition is running. */
+uint32_t acquisition_reply_ms(int idx, bool *measured);
+
 /* Sets the period of sensors[idx] (period_ms = 0: back to the profile value).
  * 0 on success, -EINVAL (bad index or period out of range), -EBUSY if an
  * acquisition is running or the sensors are reserved. */

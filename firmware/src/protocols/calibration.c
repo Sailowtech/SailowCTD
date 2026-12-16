@@ -33,7 +33,7 @@ size_t console_read_line(char *buf, size_t size)
         } else if ((c == 0x08 || c == 0x7F) && pos > 0) {
             pos--;
             printk("\b \b");
-        } else if (c >= 32 && c < 127 && pos < size - 1) {
+        } else if (c >= 32 && c != 127 && pos < size - 1) {   /* >= 128: UTF-8 ("note") */
             buf[pos++] = (char)c;
             printk("%c", c);
         }

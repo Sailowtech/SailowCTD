@@ -185,6 +185,18 @@
   .duration input { width: 90px; font-variant-numeric: tabular-nums; }
   .presets { display: flex; gap: 6px; flex-basis: 100%; }
   .presets button { padding: 4px 9px; font-size: 12.5px; font-weight: 500; }
+  .acq-meta { margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--grid); }
+  .acq-meta .grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; align-items: center; margin-bottom: 6px; }
+  .acq-meta label { font-weight: 600; }
+  .acq-meta input { width: 100%; }
+  .acq-meta #metaLat, .acq-meta #metaLon { font-variant-numeric: tabular-nums; }
+  .acq-meta #btnGeo { justify-self: start; }
+  .acq-meta .msg { font-size: 12.5px; margin: 2px 0 0; color: var(--text-secondary); }
+  .acq-meta .msg.err { color: var(--critical); }
+  .acq-list { margin: 0 0 10px; padding: 0; list-style: none; font-size: 13px; }
+  .acq-list li { padding: 5px 0; border-bottom: 1px solid var(--grid); }
+  .acq-list .n { font-weight: 600; margin-right: 6px; }
+  .acq-list .sub { color: var(--text-secondary); }
   .acq-bar { height: 6px; border-radius: 3px; background: var(--grid); margin-top: 10px; overflow: hidden; }
   .acq-bar > div { height: 100%; width: 0; background: var(--accent); border-radius: 3px; transition: width .4s linear; }
   .row { display: flex; gap: 8px; }
@@ -316,6 +328,19 @@
           <button type="button" data-s="3600" disabled>1 h</button>
         </div>
       </div>
+      <div class="acq-meta">
+        <div class="grid">
+          <label for="metaLat">Latitude</label>
+          <input id="metaLat" placeholder="e.g. 46.5191 (north > 0)" inputmode="decimal" autocomplete="off" title="Decimal degrees, north > 0">
+          <label for="metaLon">Longitude</label>
+          <input id="metaLon" placeholder="e.g. 6.6323 (east > 0)" inputmode="decimal" autocomplete="off" title="Decimal degrees, east > 0">
+          <span></span>
+          <button type="button" id="btnGeo" title="Position of this phone or computer">📍 My position</button>
+          <label for="metaNote">Note</label>
+          <input id="metaNote" placeholder="e.g. Lake Geneva, Ouchy, 5 m" autocomplete="off">
+        </div>
+        <p id="metaMsg" class="msg">Optional: saved on the SD card at the start of the acquisition, with its measurements.</p>
+      </div>
       <div class="btns">
         <button id="btnStart" class="primary" disabled>▶ Start</button>
         <button id="btnStop" class="danger" disabled>■ Stop</button>
@@ -359,9 +384,10 @@
     <section class="card">
       <h2>Recorded measurements <span class="right"><button id="btnCsv" disabled>Download CSV</button></span></h2>
       <div id="recSummary" class="empty">Click "Read measurements" to fetch the contents of the SD card.</div>
+      <ul id="recAcq" class="acq-list" hidden></ul>
       <div class="table-wrap" id="recWrap" hidden>
         <table>
-          <thead><tr><th>#</th><th>Sensor</th><th>Quantity</th><th>Time</th><th>Value</th></tr></thead>
+          <thead><tr><th>#</th><th title="Acquisition (list above)">Acq.</th><th>Sensor</th><th>Quantity</th><th>Time</th><th>Value</th></tr></thead>
           <tbody id="recBody"></tbody>
         </table>
       </div>
@@ -722,6 +748,14 @@ function handleLine(raw) {
     clockReply(m[2], !!m[1]);
   } else if (line.startsWith("! time:")) {
     clockError(line.slice(7).trim());
+  } else if (line.startsWith("Unknown command") && metaPending) {
+    metaPending = false;
+    metaText("This firmware cannot save the position and note: update it. The acquisition runs without them.", "err");
+  } else if ((m = line.match(/^(Position|Note): (.*)$/))) {
+    metaPending = false;
+  } else if (line.startsWith("! pos:") || line.startsWith("! note:")) {
+    metaPending = false;
+    metaText(line.slice(2), "err");
   } else if (line.startsWith("Unknown command") && clockPending) {
     clockError("this firmware cannot set the clock: update it.");
   } else if (line.startsWith("Unknown command") && periodPending !== null) {
@@ -741,6 +775,19 @@ function handleDump(line) {
   let m;
   if ((m = line.match(/^(\d+): time t=(\d+) ms unix=(\d+)$/))) {
     dump.rows.push({ idx: +m[1], time: true, t: +m[2], unix: +m[3] });
+    return true;
+  }
+  /* metadata of an acquisition, written at its start ("pos", "note") */
+  if ((m = line.match(/^(\d+): start t=(\d+) ms duration=(\d+)$/))) {
+    dump.rows.push({ idx: +m[1], meta: "start", t: +m[2], dur: +m[3] });
+    return true;
+  }
+  if ((m = line.match(/^(\d+): (lat|lon) t=(\d+) ms value=(-?\d+)$/))) {
+    dump.rows.push({ idx: +m[1], meta: m[2], t: +m[3], v: +m[4] / 1e7 });
+    return true;
+  }
+  if ((m = line.match(/^(\d+): note t=(\d+) ms hex=([0-9a-f]{8})$/))) {
+    dump.rows.push({ idx: +m[1], meta: "note", t: +m[2], hex: m[3] });
     return true;
   }
   if ((m = line.match(/^(\d+): s=(\d+) f=(\d+) t=(\d+) ms value=(-?\d+)$/))) {
@@ -770,18 +817,42 @@ function handleDump(line) {
  * measurement of an acquisition comes after its start record). */
 const REBOOT_STEP_MS = 10000;
 
+/* Acquisitions found in the file (firmware with "pos" / "note"): each starts
+ * with a start record, followed by its position and note. Every measurement
+ * after it (same power-up) belongs to it: r.acq. */
+let acquisitions = [];
+
 function dateRecords(rows) {
-  let anchor = null, first = null, maxT = -1;
+  let anchor = null, first = null, maxT = -1, cur = null;
   const out = [];
+  acquisitions = [];
   for (const r of rows) {
     if (r.t + REBOOT_STEP_MS < maxT || (first !== null && r.t < first)) {
-      anchor = null; first = null; maxT = r.t;
+      anchor = null; first = null; maxT = r.t; cur = null;
     } else {
       maxT = Math.max(maxT, r.t);
     }
     if (r.time) { anchor = r; if (first === null) first = r.t; continue; }
-    r.utc = anchor ? anchor.unix * 1000 + (r.t - anchor.t) : null;
+    const utc = anchor ? anchor.unix * 1000 + (r.t - anchor.t) : null;
+    if (r.meta === "start") {
+      cur = { n: acquisitions.length + 1, t: r.t, utc, dur: r.dur, lat: null, lon: null, hex: "", count: 0 };
+      acquisitions.push(cur);
+      continue;
+    }
+    if (r.meta) {                       /* lat, lon, note: of the acquisition just started */
+      if (cur && r.meta === "note") cur.hex += r.hex;
+      else if (cur) cur[r.meta] = r.v;
+      continue;
+    }
+    r.utc = utc;
+    r.acq = cur;
+    if (cur) cur.count++;
     out.push(r);
+  }
+  for (const a of acquisitions) {
+    const bytes = (a.hex.match(/../g) || []).map((h) => parseInt(h, 16));
+    while (bytes.length && bytes[bytes.length - 1] === 0) bytes.pop();     /* padding */
+    a.note = new TextDecoder().decode(new Uint8Array(bytes));
   }
   return out;
 }
@@ -1240,7 +1311,9 @@ function renderSensors() {
     if (s.baud) add("Baud rate", s.baud.replace(/\s*bauds?$/, "") + " baud (8N1)");
     if (s.address) add("I2C address", s.address + " (" + parseInt(s.address, 16) + ")");
     add("Sampling", hz(s.frequency) + (s.period_ms ? " — one measurement every " + s.period_ms + " ms" : ""));
-    if (s.timeout_ms) add("Max reply time", s.timeout_ms + " ms");
+    const rt = replyTime(s);
+    if (rt) add("Reply time", rt.ms + " ms (" + (rt.measured ? "measured" : "sensor profile") + ")");
+    if (s.timeout_ms) add("Timeout", s.timeout_ms + " ms (no reply after this: timeout)");
     if (s.read_delay_ms) add("Delay before reading", s.read_delay_ms + " ms");
     if (s.request) {
       if (s.request.startsWith("(")) add("Measurement request", "none: the sensor sends on its own (listen only)");
@@ -1284,11 +1357,35 @@ function hzText(ms) {
   return f >= 1 ? (+f.toFixed(3)) + " Hz" : "1 / " + (+(ms / 1000).toFixed(1)) + " s";
 }
 
+/* Reply time of a sensor: the longest reply of the last acquisition report on
+ * this page, else the board's "reply_ms" line (measured or from the sensor
+ * profile). null = unknown (older firmware, or never measured). */
+function replyTime(s) {
+  const k = acqReport.sensors[s.name];
+  const max = k && /^\d+\/\d+\/(\d+)$/.exec(k.reply_ms || "");
+  if (max) return { ms: +max[1], measured: true };
+  const m = /^(\d+)(?:\s*\((\w+)\))?/.exec(s.reply_ms || "");
+  if (m && +m[1] > 0) return { ms: +m[1], measured: m[2] !== "profile" };
+  return null;
+}
+
+/* Same rule as the board's "period" command: with a period <= the reply time,
+ * every request overruns its slot and the next slot is skipped ("late"). */
+function shortPeriodText(period, rt) {
+  if (!rt || period > rt.ms) return "";
+  const real = (Math.floor(rt.ms / period) + 1) * period;
+  const min = Math.ceil((rt.ms + Math.floor(rt.ms / 10)) / 10) * 10;
+  return "Shorter than the reply time of the sensor (" + rt.ms + " ms, "
+    + (rt.measured ? "measured" : "sensor profile") + "): it will measure only every " + real
+    + " ms (" + hzText(real) + "), the other time slots are skipped (\"late\" in the report). "
+    + "Use at least " + min + " ms.";
+}
+
 function periodEditor(s, sensorOk) {
   const box = document.createElement("div"); box.className = "period";
   const cur = parseInt(s.period_ms, 10);
   const def = parseInt(s.default_period_ms, 10);
-  const timeout = parseInt(s.timeout_ms, 10);
+  const rt = replyTime(s);
   const editable = linked() && !acq.running && sensorOk && s.period_ms !== undefined;
 
   const row = document.createElement("div"); row.className = "row";
@@ -1322,13 +1419,11 @@ function periodEditor(s, sensorOk) {
       msg.className = "msg err";
       msg.textContent = "Between " + PERIOD_MIN_MS + " ms and " + PERIOD_MAX_MS / 3600000 + " h.";
     } else {
-      const short = valid && Number.isFinite(timeout) && v < timeout
-        ? "Shorter than the max reply time (" + timeout + " ms): when the sensor is slower than the "
-          + "period, the next time slot is skipped (counted as \"late\" in the report)." : "";
+      const short = valid ? shortPeriodText(v, rt) : "";
       const base = m ? m.text
         : Number.isFinite(def) && cur !== def ? "Changed from the default (" + def + " ms) until the board restarts."
         : "Default period of the sensor profile.";
-      msg.className = "msg " + (m ? m.cls : short ? "warn" : "");
+      msg.className = "msg " + (m && m.cls === "err" ? "err" : short ? "warn" : m ? m.cls : "");
       msg.textContent = base + (short ? " " + short : "");
     }
   };
@@ -1459,6 +1554,7 @@ function renderRecords(errs = 0) {
   $("btnCsv").disabled = records.length === 0;
   if (!records.length) {
     $("recWrap").hidden = true;
+    $("recAcq").hidden = true;
     $("recSummary").textContent = "The SD card holds no measurements.";
     return;
   }
@@ -1467,18 +1563,19 @@ function renderRecords(errs = 0) {
   for (const r of shown) {
     const n = fieldName(r.s, r.f);
     const tr = document.createElement("tr");
-    for (const [txt, num] of [[r.idx, true], [n.name, false], [n.field + (n.unit ? " (" + n.unit + ")" : ""), false],
+    for (const [txt, num] of [[r.idx, true], [r.acq ? r.acq.n : "", true], [n.name, false], [n.field + (n.unit ? " (" + n.unit + ")" : ""), false],
                               [r.utc !== null ? fmtLocal(r.utc, true).slice(11) : "+" + (r.t / 1000).toFixed(3) + " s", true],
                               [fmt(r.v), true]]) {
       const td = document.createElement("td"); td.textContent = txt; if (num) td.className = "num";
       tr.appendChild(td);
     }
-    tr.children[3].title = r.utc !== null ? fmtLocal(r.utc, true) + " (your time zone)"
+    tr.children[4].title = r.utc !== null ? fmtLocal(r.utc, true) + " (your time zone)"
                                           : "No real time: clock not set. Time since power-up.";
     frag.appendChild(tr);
   }
   body.appendChild(frag);
   $("recWrap").hidden = false;
+  renderAcquisitions();
   const undated = records.filter((r) => r.utc === null).length;
   $("recSummary").textContent = records.length + " record(s)" +
     (errs ? ", " + errs + " unreadable" : "") +
@@ -1486,13 +1583,43 @@ function renderRecords(errs = 0) {
     (records.length > shown.length ? " — the last " + shown.length + " are shown, the CSV has them all." : ".");
 }
 
+/* List of the acquisitions above the table: number, start, position, note */
+function renderAcquisitions() {
+  const ul = $("recAcq"); ul.innerHTML = "";
+  const shown = acquisitions.filter((a) => a.count > 0).slice(-30);
+  ul.hidden = shown.length === 0;
+  for (const a of shown) {
+    const li = document.createElement("li");
+    const n = document.createElement("span"); n.className = "n"; n.textContent = "#" + a.n;
+    li.appendChild(n);
+    li.append((a.utc !== null ? fmtLocal(a.utc, true) : "+" + (a.t / 1000).toFixed(1) + " s after power-up")
+              + " · " + fmtDur(a.dur) + " planned · " + a.count + " record(s)");
+    if (a.lat !== null && a.lon !== null) {
+      li.append(" · ");
+      const l = document.createElement("a");
+      l.href = "https://www.openstreetmap.org/?mlat=" + a.lat + "&mlon=" + a.lon + "#map=14/" + a.lat + "/" + a.lon;
+      l.target = "_blank"; l.rel = "noopener";
+      l.textContent = "📍 " + a.lat.toFixed(5) + ", " + a.lon.toFixed(5);
+      li.appendChild(l);
+    }
+    if (a.note) {
+      const s = document.createElement("div"); s.className = "sub"; s.textContent = a.note;
+      li.appendChild(s);
+    }
+    ul.appendChild(li);
+  }
+}
+
 $("btnCsv").onclick = () => {
-  const lines = ["index;sensor;sensor_name;field;quantity;unit;time_ms;utc_time;local_time;value"];
+  const lines = ["index;sensor;sensor_name;field;quantity;unit;time_ms;utc_time;local_time;value;"
+                 + "acquisition;latitude;longitude;note"];
+  const num = (v) => v === null ? "" : String(v).replace(".", ",");
+  const text = (t) => t ? '"' + t.replace(/"/g, '""') + '"' : "";
   for (const r of records) {
-    const n = fieldName(r.s, r.f);
+    const n = fieldName(r.s, r.f), a = r.acq;
     lines.push([r.idx, r.s, n.name, r.f, n.field, n.unit, r.t,
                 r.utc !== null ? fmtUtc(r.utc) : "", r.utc !== null ? fmtLocal(r.utc, true) : "",
-                String(r.v).replace(".", ",")].join(";"));
+                num(r.v), a ? a.n : "", a ? num(a.lat) : "", a ? num(a.lon) : "", a ? text(a.note) : ""].join(";"));
   }
   /* ; and decimal comma: opens directly in French-locale Excel */
   const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
@@ -1565,9 +1692,76 @@ document.querySelectorAll(".presets button").forEach((b) => {
   if (saved >= 1 && saved <= ACQ_MAX_S) setDuration(saved); else checkDuration();
 }
 
-$("btnStart").onclick = () => {
+/* --- Position and note of the acquisition ("pos" / "note") ------------ */
+
+const NOTE_MAX = 64;                    /* bytes, as METADATA_NOTE_MAX in the firmware */
+let metaPending = false;                /* "pos" / "note" sent: an old firmware answers "Unknown command" */
+
+function metaText(t, cls = "") {
+  $("metaMsg").textContent = t;
+  $("metaMsg").className = "msg" + (cls ? " " + cls : "");
+}
+
+/* Reads and checks the fields: { pos: "46.5191 6.6323" | "", note: "" } or null (error shown) */
+function readMeta() {
+  const deg = (id, max) => {
+    const t = $(id).value.trim().replace(",", ".");
+    if (t === "") return "";
+    return /^[+-]?\d{1,3}(\.\d+)?$/.test(t) && Math.abs(Number(t)) <= max ? t : null;
+  };
+  const lat = deg("metaLat", 90), lon = deg("metaLon", 180);
+  if (lat === null) { metaText("Latitude: a number of degrees from -90 to 90 (e.g. 46.5191).", "err"); return null; }
+  if (lon === null) { metaText("Longitude: a number of degrees from -180 to 180 (e.g. 6.6323).", "err"); return null; }
+  if ((lat === "") !== (lon === "")) { metaText("Give both the latitude and the longitude, or neither.", "err"); return null; }
+  const note = $("metaNote").value.trim().replace(/\s+/g, " ");
+  const bytes = new TextEncoder().encode(note).length;
+  if (bytes > NOTE_MAX) {
+    metaText("Note too long: " + bytes + " bytes, max " + NOTE_MAX + " (an accented letter counts 2).", "err");
+    return null;
+  }
+  return { pos: lat ? lat + " " + lon : "", note };
+}
+
+function metaHint() {
+  const m = readMeta();
+  if (!m) return;
+  const n = new TextEncoder().encode(m.note).length;
+  metaText(m.pos || m.note
+    ? "Saved on the SD card at the next Start" + (m.note ? " — note: " + n + " / " + NOTE_MAX + " bytes" : "") + "."
+    : "Optional: saved on the SD card at the start of the acquisition, with its measurements.");
+}
+for (const id of ["metaLat", "metaLon", "metaNote"]) $(id).addEventListener("input", metaHint);
+
+$("btnGeo").onclick = () => {
+  if (!navigator.geolocation) { metaText("This browser cannot give the position: type it in.", "err"); return; }
+  metaText("Getting the position of this device…");
+  $("btnGeo").disabled = true;
+  navigator.geolocation.getCurrentPosition((p) => {
+    $("btnGeo").disabled = false;
+    $("metaLat").value = p.coords.latitude.toFixed(6);
+    $("metaLon").value = p.coords.longitude.toFixed(6);
+    metaHint();
+    metaText($("metaMsg").textContent + " Position of this device, ± " + Math.round(p.coords.accuracy) + " m.");
+  }, (e) => {
+    $("btnGeo").disabled = false;
+    metaText(e.code === 1
+      ? "Position refused: allow location for this page in the browser (or type it in)."
+      : "No position (" + e.message + "): type it in.", "err");
+  }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
+};
+
+$("btnStart").onclick = async () => {
   if (!checkDuration()) { $("duration").reportValidity(); return; }
-  send("start " + durationSeconds());
+  const meta = readMeta();
+  if (!meta) return;
+  /* written by the probe at the start of this acquisition only, then forgotten */
+  metaPending = !!(meta.pos || meta.note);
+  /* one command at a time: lets the probe answer before the next one (an
+   * older firmware has a 16-byte input buffer over USB) */
+  const pause = () => new Promise((r) => setTimeout(r, 300));
+  if (meta.pos) { await send("pos " + meta.pos); await pause(); }
+  if (meta.note) { await send("note " + meta.note); await pause(); }
+  await send("start " + durationSeconds());
 };
 $("btnStop").onclick = () => send("stop");
 

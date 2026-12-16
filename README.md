@@ -63,6 +63,7 @@ sensors ──► bus (RS-232 / UART A-B / GPIO UART / I2C) ──► one acquis
 - `src/main.c` — console and commands
 - `src/protocols/acquisition.c` — one thread per sensor, created automatically from the sensor table
 - `src/protocols/report.c` — `status` and `sensors` texts, shared by the USB console and Bluetooth
+- `src/protocols/metadata.c` — position and note of the next acquisition (`pos`, `note`)
 - `src/sensors/` — one file per sensor (`rinko_ft.c`, `ezo.c`, `ezo_uart.c`, `trilux.c`) and `sensor_profile.h`
 - `src/protocols/` — sensor buses, SC16IS752 driver, guided calibration, Bluetooth
 - `src/storage/` — binary log on the microSD card
@@ -70,7 +71,13 @@ sensors ──► bus (RS-232 / UART A-B / GPIO UART / I2C) ──► one acquis
 ### Adding or changing a sensor
 
 Everything specific to a sensor lives in its *profile* (bus, baud rate or I2C address,
-request command, period, timeout, parser, measured quantities and units, calibration steps).
+request command, period, timeout, usual reply time, parser, measured quantities and units,
+calibration steps).
+
+The **reply time** (`reply_ms`) is the usual time from the request to the complete reply. Fill it
+in from the `reply_ms` of the `stats` line after an acquisition (0 = not measured yet). It is
+only used to warn when a period is too short. The **timeout** must stay above it (about 1.5 to 2×):
+it is how long to wait before giving up on a reply, not a property of the period.
 
 1. Create `src/sensors/<sensor>.c` with its `struct sensor_profile` (copy an existing one).
    New files in `src/sensors/` are picked up by CMake automatically.
@@ -85,7 +92,7 @@ Currently configured:
 | # | Sensor | Bus | Quantities |
 |---|---|---|---|
 | 0 | JFE RINKO FT | RS-232, 38400 baud | temperature (°C), dissolved oxygen (µmol/L) |
-| 1 | Atlas Scientific EZO-EC | UART_A, 9600 baud | conductivity (µS/cm), TDS (ppm), salinity (PSU), specific gravity |
+| 1 | Atlas Scientific EZO-EC | GPIO UART (GPIO_1 TX / GPIO_2 RX), 9600 baud | conductivity (µS/cm), TDS (ppm), salinity (PSU), specific gravity |
 
 ### Building and flashing
 
@@ -119,11 +126,13 @@ Over the USB-C port (USB CDC ACM, any baud rate):
 | `sensors` | connected sensors: quantities, units, sampling rate, bus |
 | `period [n ms]` | list the measurement periods, or set sensor `n`'s period in ms (`0` = profile default); kept until reboot, refused during an acquisition |
 | `time [date]` | print the clock (UTC), or set it: `time 2026-12-15 14:03:22` (UTC) or `time <unix seconds>` |
+| `pos [lat lon]` | position of the next acquisition in decimal degrees (north and east > 0): `pos 46.5191 6.6323`; `pos clear` removes it |
+| `note [text]` | note of the next acquisition, 64 bytes max (UTF-8: an accented letter counts 2); `note clear` removes it |
 | `tx <n> <text>` | send raw text to sensor `n` |
 | `help` | list the commands |
 
 Over Bluetooth LE the probe advertises as **`CTD`** with the Nordic UART Service and accepts
-`start [s]`, `stop`, `read`, `reset`, `status`, `sensors`, `period`, `time` and `help`. Answers use the same
+`start [s]`, `stop`, `read`, `reset`, `status`, `sensors`, `period`, `time`, `pos`, `note` and `help`. Answers use the same
 text as the USB console, and during an acquisition the live values and start/end messages are
 also sent over Bluetooth. One command per write; commands are queued and run in order.
 Calibration and `tx` are USB only.
@@ -139,7 +148,11 @@ stats storage: writes=2400 errors=0 write_ms_max=38 queue_peak=6/128 lost=0
 
 - `late`: time slots skipped because a request lasted longer than the period (the schedule
   keeps its grid instead of firing the next requests back to back);
-- `reply_ms`: time from the request to the complete reply, min/avg/max over valid replies;
+- `reply_ms`: time from the request to the complete reply, min/avg/max over valid replies.
+  If it is longer than the period, the sensor only measures every
+  `(reply / period + 1) × period` ms. `period` warns about it (`! warning: ...`), using the
+  last measured reply time, or the profile's `reply_ms` before any acquisition. `sensors` shows it
+  as `reply_ms: 458 (measured)` or `reply_ms: 460 (profile)`;
 - `write_ms_max`: slowest SD card write; `queue_peak`: most values waiting to be written;
   `lost`: values dropped because the queue was full;
 - `uptime_drift_ms`: how much the board's own timer (32 kHz crystal) counted more (> 0) or less
@@ -167,8 +180,24 @@ from the same power-up (the uptime restarts at every power-up). `read` prints th
 `N: time t=... ms unix=...`. Without a set clock, no time record is written and the
 measurements keep their time since power-up only.
 
+**Acquisition metadata.** Right after its time record, every acquisition writes a few more
+records, all with the same `t_ms`:
+
+| `id` | `value` | `read` prints |
+|---|---|---|
+| `0xFFFB` start | planned duration in s; written by every acquisition, marks its start | `N: start t=... ms duration=...` |
+| `0xFFFE` latitude | degrees × 10⁷ (`46.5191` → `465191000`), only after `pos` | `N: lat t=... ms value=...` |
+| `0xFFFD` longitude | degrees × 10⁷, only after `pos` | `N: lon t=... ms value=...` |
+| `0xFFFC` note | 4 bytes of the UTF-8 note in text order, repeated as needed, the last one padded with 0; only after `note` | `N: note t=... ms hex=...` |
+
+The position and note are written at the next `start` only, then cleared on the probe, so they
+never end up on a later acquisition by mistake. Every measurement after a start record (same
+power-up) belongs to that acquisition. IDs `0xFF00`–`0xFFFF` are reserved.
+
 The web interface can read the records back and export them as CSV, with the real time of each
-measurement in UTC and in the computer's time zone (`utc_time`, `local_time`).
+measurement in UTC and in the computer's time zone (`utc_time`, `local_time`), and the
+acquisition each one belongs to with its position and note (`acquisition`, `latitude`,
+`longitude`, `note`).
 
 ## Web interface
 
@@ -182,10 +211,18 @@ raw commands are disabled. The page has two tabs:
     and a button to set the clock to the computer's time
   - acquisition: choose a duration, start / stop, follow the progress, see live values,
     and the end-of-acquisition report
+  - optional position and note for the acquisition, sent with Start. *My position* takes the
+    position of the phone or computer from the browser. This needs location to be allowed in the
+    browser **and** in the operating system (Windows: *Settings → Privacy & security → Location*,
+    including *Let desktop apps access your location*). A computer without GPS locates itself from
+    nearby Wi-Fi networks, and the page shows the accuracy.
   - guided calibration: the probe leads each step, answers are given with buttons
-  - stored measurements: read back the SD card and download them as CSV
+  - stored measurements: read back the SD card, see the list of acquisitions (start, duration,
+    position with a map link, note), and download everything as CSV
 - **Sensors** — one card per connected sensor: bus, baud rate, sampling rate,
-  request, measured quantities and last value; the measurement period can be changed there
+  request, reply time (measured or from the profile), timeout, measured quantities and last value;
+  the measurement period can be changed there, with a warning when it is shorter than the reply
+  time
 
 ## Status and known limitations
 
@@ -193,8 +230,9 @@ raw commands are disabled. The page has two tabs:
   DS3231 time records written at the start and end of each acquisition (see *Data format*).
   The DS3231's square-wave output (SQW) is not used.
 - **RS-232:** the MAX3232 stage needs a rework on the current PCB; the RINKO FT is not validated yet.
-- **Metadata:** there is no form yet to enter cast metadata (site, GPS position, operator,
-  notes) before an acquisition, and none is written to the SD card.
+- **Metadata:** the position is that of the phone or computer when Start is clicked (fine for a
+  vertical profile, not for a towed probe: the probe has no GPS of its own). The probe ID, the
+  operator and the sensors' serial numbers and calibration dates are not recorded yet.
 - **Phase 2:** connected mode with the Sailowtech weather station and validation against a reference CTD.
 
 ## License

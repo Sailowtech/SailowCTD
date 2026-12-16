@@ -13,6 +13,7 @@
 #include "report.h"
 #include "../storage/ctd_storage.h"
 #include "rtc_clock.h"
+#include "metadata.h"
 
 /*
  * Bluetooth LE: Nordic UART Service (NUS), same text as the USB console.
@@ -241,7 +242,7 @@ static void ble_out(const char *fmt, ...)
 /* handles freeing the TX buffers).                                    */
 /* ------------------------------------------------------------------ */
 
-#define CMD_MAX 32
+#define CMD_MAX 96      /* "note" + METADATA_NOTE_MAX bytes */
 K_MSGQ_DEFINE(cmd_q, CMD_MAX, 4, 1);
 
 static void ble_help(void)
@@ -256,6 +257,9 @@ static void ble_help(void)
     ble_out("  sensors    one sheet per sensor\n");
     ble_out("  period [n ms]  lists or sets the periods (0 = default)\n");
     ble_out("  time [date]    prints or sets the clock (UTC)\n");
+    ble_out("  pos [lat lon]  position of the next acquisition (pos clear)\n");
+    ble_out("  note [text]    note of the next acquisition, %u bytes max (note clear)\n",
+            METADATA_NOTE_MAX);
     ble_out("  help       this help\n");
     ble_out("(calibration and tx: through the USB console)\n");
 }
@@ -288,6 +292,10 @@ static void run_command(const char *cmd)
         acquisition_period_command(cmd + 6, ble_out);
     } else if (strcmp(cmd, "time") == 0 || strncmp(cmd, "time ", 5) == 0) {
         rtc_clock_command(cmd + 4, ble_out);
+    } else if (strcmp(cmd, "pos") == 0 || strncmp(cmd, "pos ", 4) == 0) {
+        metadata_pos_command(cmd + 3, ble_out);
+    } else if (strcmp(cmd, "note") == 0 || strncmp(cmd, "note ", 5) == 0) {
+        metadata_note_command(cmd + 4, ble_out);
     } else if (strcmp(cmd, "help") == 0) {
         ble_help();
     } else {

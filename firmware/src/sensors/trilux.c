@@ -122,6 +122,7 @@ const struct sensor_profile trilux_profile = {
     .acq_cmd = "",                   /* listen only: nothing is sent */
     .acq_period_ms = 3000,           /* the sensor outputs 1 line/s; we keep 1 in 3 */
     .acq_timeout_ms = 2500,          /* > 1 s: wait for the next complete line */
+    .reply_ms = 1000,                /* up to one line interval (1 line/s) */
     .build_request = NULL,
     .parse = parse,
 };

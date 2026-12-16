@@ -136,6 +136,7 @@ const struct sensor_profile ezo_ec_profile = {
     .acq_cmd = "R",
     .acq_period_ms = 1000,
     .acq_timeout_ms = 900,           /* < acq_period_ms */
+    .reply_ms = 600,                 /* i2c_wait_ms + the read (not measured yet) */
     .parse = parse,
     .cal_steps = calibration_steps,
     .n_cal_steps = ARRAY_SIZE(calibration_steps),

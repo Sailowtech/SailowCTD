@@ -8,6 +8,7 @@ target_sources(app PRIVATE
     src/protocols/acquisition.c
     src/protocols/report.c
     src/protocols/rtc_clock.c
+    src/protocols/metadata.c
 
     src/protocols/ble.c
     src/protocols/calibration.c
