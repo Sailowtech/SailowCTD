@@ -7497,8 +7497,8 @@
 		(layer "Edge.Cuts")
 		(uuid "6e6f0d49-0f77-43f3-b2ca-4846d4e2969f")
 	)
-	(gr_text "Extension board\nCTD Sailowtech V1"
-		(at 83.5 114.5 270)
+	(gr_text "SailowCTD\nExtension board v1\n"
+		(at 84 116 270)
 		(layer "F.SilkS")
 		(uuid "49297226-93eb-4a66-98aa-4778a53332ba")
 		(effects

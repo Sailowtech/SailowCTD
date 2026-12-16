@@ -8116,16 +8116,6 @@
 	)
 	(wire
 		(pts
-			(xy 62.23 127) (xy 64.77 127)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "39a572b8-afd2-4f23-bb0d-ddfa5927ad0d")
-	)
-	(wire
-		(pts
 			(xy 50.8 121.92) (xy 64.77 121.92)
 		)
 		(stroke
@@ -8416,6 +8406,16 @@
 	)
 	(wire
 		(pts
+			(xy 50.8 127) (xy 64.77 127)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "84b9a924-7a9f-4930-8aad-f3ff78469a9f")
+	)
+	(wire
+		(pts
 			(xy 52.07 176.53) (xy 53.34 176.53)
 		)
 		(stroke
@@ -8613,16 +8613,6 @@
 			(type default)
 		)
 		(uuid "ae7db842-968e-4b21-9b6e-a1cff6e8eb74")
-	)
-	(wire
-		(pts
-			(xy 50.8 124.46) (xy 64.77 124.46)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "b4c9359e-0406-4c87-8a23-7e4e7cb494ae")
 	)
 	(wire
 		(pts
@@ -9025,7 +9015,7 @@
 		(uuid "17d54c4c-abca-491b-8ddf-72b008b3ec71")
 	)
 	(label "RS232_IN_1"
-		(at 77.47 124.46 0)
+		(at 77.47 127 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -9055,7 +9045,7 @@
 		(uuid "1da697a9-9f27-43fc-9d9e-33c3823d0a97")
 	)
 	(label "UART_IN_CONTROLLER"
-		(at 50.8 124.46 180)
+		(at 50.8 127 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -13688,84 +13678,6 @@
 		)
 	)
 	(symbol
-		(lib_id "power:GND")
-		(at 62.23 127 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "8c261f78-7fea-4f01-9c9d-cb4e6adb0a1f")
-		(property "Reference" "#PWR036"
-			(at 62.23 133.35 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "GND"
-			(at 62.23 132.08 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 62.23 127 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 62.23 127 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 62.23 127 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "1df846e4-a1d7-495e-b2fb-2ffef0df51c9")
-		)
-		(instances
-			(project "hardware_CTD"
-				(path "/e6e568a1-6ba5-40b8-8746-64908fd71af1"
-					(reference "#PWR036")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
 		(lib_id "Device:R")
 		(at 99.06 161.29 0)
 		(unit 1)
@@ -16135,6 +16047,85 @@
 			(project "hardware_CTD"
 				(path "/e6e568a1-6ba5-40b8-8746-64908fd71af1"
 					(reference "CONN_JTAG1")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:GND")
+		(at 64.77 124.46 270)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "d0acec7c-8110-4fff-9880-abc6e9ebd3fb")
+		(property "Reference" "#PWR042"
+			(at 58.42 124.46 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "GND"
+			(at 60.96 124.4599 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(property "Footprint" ""
+			(at 64.77 124.46 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 64.77 124.46 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
+			(at 64.77 124.46 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "0fbb0d9e-6629-446d-9155-c29198d72b95")
+		)
+		(instances
+			(project "hardware_CTD"
+				(path "/e6e568a1-6ba5-40b8-8746-64908fd71af1"
+					(reference "#PWR042")
 					(unit 1)
 				)
 			)
