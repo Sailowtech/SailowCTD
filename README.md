@@ -237,9 +237,14 @@ raw commands are disabled. The page has two tabs:
 
 ## License
 
-- Firmware, web interface and other software: [MIT](LICENSE)
-- Hardware design files in `hardware/`: [CERN-OHL-S-2.0](hardware/LICENSE)
-  (CERN Open Hardware Licence v2, strongly reciprocal)
+This project uses **two licences, one for each part**. This is not a dual licence: you
+cannot pick the MIT licence for the hardware.
+
+- Firmware, web interface and other software: [MIT](LICENSE-MIT)
+- Hardware design files in `hardware/` (schematics, PCB layouts, Gerbers):
+  [CERN-OHL-S-2.0](LICENSE-CERN-OHL-S) (CERN Open Hardware Licence v2, strongly reciprocal;
+  same text as [hardware/LICENSE](hardware/LICENSE)). If you modify and distribute the boards,
+  or make products from them, you must publish your modified design under the same licence.
 
 Third-party KiCad symbols and footprints in `hardware/*/Librairy/` come from Ultra Librarian
 and remain under their provider's terms.
