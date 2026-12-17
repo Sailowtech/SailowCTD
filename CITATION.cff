@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: "If you use this probe, its firmware or its hardware design, please cite it as below."
+type: software
+title: "SailowCTD: an open, low-cost CTD probe"
+abstract: >-
+  Open-source CTD probe developed by Sailowtech with the SENSE Lab.
+  Firmware on a Zephyr-based nRF52840 board, one thread per sensor,
+  support for I2C, UART and RS-232 sensors, data logged to microSD,
+  and a web interface over USB or Bluetooth for live data, calibration
+  and CSV export.
+authors:
+  - given-names: Tom
+    family-names: Romand
+  - given-names: Max
+    family-names: Peseux
+  - name: Sailowtech
+repository-code: "https://github.com/Sailowtech/SailowCTD"
+license:
+  - MIT
+  - CERN-OHL-S-2.0
+keywords:
+  - CTD
+  - oceanography
+  - open hardware
+  - low-cost sensor
+  - Zephyr
+  - nRF52840
