@@ -19,6 +19,7 @@ repository-code: "https://github.com/Sailowtech/SailowCTD"
 license:
   - MIT
   - CERN-OHL-S-2.0
+  - CC-BY-4.0
 keywords:
   - CTD
   - oceanography

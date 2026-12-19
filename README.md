@@ -241,14 +241,19 @@ raw commands are disabled. The page has two tabs:
 
 ### License
 
-This project uses **two licences, one for each part**. This is not a dual licence: you
-cannot pick the MIT licence for the hardware.
+This project uses **three licences, one for each part**. This is not a choice between
+licences: each part is covered only by its own licence (you cannot, for example, pick the
+MIT licence for the hardware).
 
 - Firmware, web interface and other software: [MIT](LICENSE-MIT)
 - Hardware design files in `hardware/` (schematics, PCB layouts, Gerbers):
   [CERN-OHL-S-2.0](LICENSE-CERN-OHL-S) (CERN Open Hardware Licence v2, strongly reciprocal;
   same text as [hardware/LICENSE](hardware/LICENSE)). If you modify and distribute the boards,
   or make products from them, you must publish your modified design under the same licence.
+- Documentation in `docs/` (project report, figures, photos, diagrams):
+  [CC-BY-4.0](LICENSE-CC-BY) (Creative Commons Attribution 4.0). You may reuse and adapt it,
+  including commercially, as long as you credit the authors, link to the licence and say
+  what you changed.
 
 Third-party KiCad symbols and footprints in `hardware/*/Librairy/` come from Ultra Librarian
 and remain under their provider's terms.
@@ -279,5 +284,6 @@ The project is archived on Zenodo, which gives it a permanent DOI:
   [Zenodo page](https://doi.org/10.5281/zenodo.25426396) (v1.0: 10.5281/zenodo.25426397).
 - GitHub's **"Cite this repository"** button, in the right-hand column of the repository
   page, gives the same reference in APA or BibTeX, from [CITATION.cff](CITATION.cff).
-- The licences do not require a citation, but it helps the project and the Sailowtech
-  association to be known and to keep going.
+- The licences do not require a citation in a publication (the CC-BY licence of the
+  documentation only requires crediting the authors when you reuse it), but citing the
+  project helps it and the Sailowtech association to be known and to keep going.
