@@ -237,7 +237,9 @@ raw commands are disabled. The page has two tabs:
   operator and the sensors' serial numbers and calibration dates are not recorded yet.
 - **Phase 2:** connected mode with the Sailowtech weather station and validation against a reference CTD.
 
-## License
+## License and citation
+
+### License
 
 This project uses **two licences, one for each part**. This is not a dual licence: you
 cannot pick the MIT licence for the hardware.
@@ -250,3 +252,32 @@ cannot pick the MIT licence for the hardware.
 
 Third-party KiCad symbols and footprints in `hardware/*/Librairy/` come from Ultra Librarian
 and remain under their provider's terms.
+
+### How to cite
+
+If you use this probe, its firmware or its hardware design in your work, please cite it.
+The project is archived on Zenodo, which gives it a permanent DOI:
+
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25426396.svg)](https://doi.org/10.5281/zenodo.25426396)
+
+> Romand, T., & Peseux, M. (2026). *SailowCTD: an open, low-cost CTD probe*. Sailowtech,
+> SENSE Lab (EPFL). Zenodo. https://doi.org/10.5281/zenodo.25426396
+
+```bibtex
+@software{sailowctd,
+  author    = {Romand, Tom and Peseux, Max},
+  title     = {{SailowCTD: an open, low-cost CTD probe}},
+  year      = {2026},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25426396},
+  url       = {https://doi.org/10.5281/zenodo.25426396}
+}
+```
+
+- The DOI above, **10.5281/zenodo.25426396**, covers all versions and always resolves to the
+  latest one. To cite the exact version you used, take the DOI of that version from the
+  [Zenodo page](https://doi.org/10.5281/zenodo.25426396) (v1.0: 10.5281/zenodo.25426397).
+- GitHub's **"Cite this repository"** button, in the right-hand column of the repository
+  page, gives the same reference in APA or BibTeX, from [CITATION.cff](CITATION.cff).
+- The licences do not require a citation, but it helps the project and the Sailowtech
+  association to be known and to keep going.
