@@ -1,5 +1,7 @@
 # Sailowtech CTD — PCB design & firmware rewrite
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25426396.svg)](https://doi.org/10.5281/zenodo.25426396)
+
 A modular, low-tech CTD probe built around a custom nRF52840 board. It replaces the
 previous Raspberry Pi + Python version with a microcontroller running Zephyr: it boots
 instantly, logs every measurement to a microSD card, and is driven from a web page over
