@@ -1,0 +1,10 @@
+{
+  "autodeskProduct": "Fusion",
+  "type": "script",
+  "author": "Sailowtech",
+  "description": {
+    "": "Mock-up of the CTD probe in a Blue Robotics 2in enclosure"
+  },
+  "supportedOS": "windows|mac",
+  "editEnabled": true
+}

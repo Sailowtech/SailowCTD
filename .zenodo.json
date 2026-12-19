@@ -1,0 +1,18 @@
+{
+  "title": "SailowCTD: an open, low-cost CTD probe",
+  "upload_type": "software",
+  "description": "<p>Open-source CTD probe developed by Sailowtech with the SENSE Lab (EPFL semester project, Fall 2026).</p><p>The probe is built around a custom nRF52840 board (ISP1807 module) running Zephyr, with one thread per sensor and support for I2C, UART and RS-232 sensors (Atlas Scientific EZO circuits, Blue Robotics Bar30, JFE Advantech RINKO FT). Measurements are dated in UTC, protected by a CRC and logged to a microSD card. A web interface, over USB or Bluetooth and without installation, shows live data, guides the calibration and exports CSV files.</p><p>The archive contains the firmware, the web interface, the KiCad design files of the main board and of the extension board, and the documentation. The software is released under the MIT licence and the hardware design files under the CERN-OHL-S-2.0 licence; see the LICENSE files and the README.</p>",
+  "creators": [
+    {"name": "Romand, Tom", "affiliation": "EPFL; Sailowtech"},
+    {"name": "Peseux, Max", "affiliation": "EPFL; Sailowtech"}
+  ],
+  "contributors": [
+    {"name": "Chappellaz, Jérôme", "affiliation": "EPFL, SENSE Lab", "type": "Supervisor"},
+    {"name": "Lavanchy, Sébastien", "affiliation": "EPFL, SENSE Lab", "type": "Supervisor"},
+    {"name": "Cruz, Hugo", "type": "Supervisor", "affiliation": "EPFL, SENSE Lab"}
+  ],
+  "license": "cern-ohl-s-2.0",
+  "access_right": "open",
+  "keywords": ["CTD", "oceanography", "limnology", "open hardware", "low-cost sensor", "Zephyr", "nRF52840", "data logger"],
+  "language": "eng"
+}
