@@ -10,3 +10,10 @@ fp-info-cache
 _autosave-*
 *.lck
 .history/
+
+# Blue Robotics CAD: no licence given, so not redistributed. The FreeCAD file
+# embeds it; casing/freecad/scripts/build_assembly.py builds it again.
+casing/freecad/parts/blue_robotics_*
+casing/freecad/*.FCStd
+casing/freecad/*.FCBak
+__pycache__/
