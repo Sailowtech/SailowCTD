@@ -28,17 +28,25 @@ LEFT = -15.7                                # y of the headers on the left edge
 FUSE = (-13.4, 3.2, 199.0, 221.0)           # x, y, lower and upper ends
 FUSE_D = 5.6
 SWITCH_ANGLE = 225
+COAX_DO = 2.6                               # Atlas datasheet
+JST_X, JST_Z = p.STACK_X - 2.3, 44.5        # wire side of the plug in CONN_UART1, CHECK
+DO_PIN, DO_DATA = p.DO_X + 4.5, p.DO_Z + p.EZO_SIZE[1] - 1.2    # pins of the EZO-DO
+
+
+def jst_y(n):
+    """Pin n of CONN_UART1: 1 GND, 4 RXA, 5 TXA, 6 3.3 V."""
+    return p.STACK_Y + 11.5 + 3.125 - 1.25 * (n - 1)
 
 
 def polar(r, a, z):
     return r * math.cos(math.radians(a)), r * math.sin(math.radians(a)), z
 
 
-def outside(probe, down):
+def outside(probe, down, tip=p.PROBE_TIP):
     """From the top of a probe, over, down along the tube, up in its penetrator."""
     def route(penetrator):
         d, length, a = probe
-        r, top = pp.probe_axis(d), p.PROBE_TIP + length
+        r, top = pp.probe_axis(d), tip + length
         return [polar(r, a, top), polar(r, a, top + 30), polar(45, down, top + 30), polar(45, down, -60),
                 polar(p.HOLE_R, penetrator, -60), polar(p.HOLE_R, penetrator, PEN_OUT)]
     return route
@@ -99,11 +107,23 @@ HARNESSES = {
                                (7, 12.8, 32.2), (7, 12.8, FIELD)]),
     ],
     "bar30": [
-        (wire, colour, WIRE, 2, [(10 + dx, 10 + dy, PEN_IN), (10 + dx, 10 + dy, 15.6 + 1.5 * i), (9.5, y, 17.5 + 1.5 * i),
-                                 (17, y, 28.5 - 0.5 * i), (17, y, z), (HEADER, LEFT, z)])
+        (wire, colour, WIRE, 2, [(10 + dx, 10 + dy, PEN_IN), (10 + dx, 10 + dy, 16 + 1.5 * i), (13.5, 6, 16 + 1.5 * i),
+                                 (13.5, -11 + 1.2 * i, 16 + 1.5 * i), (13.5, -11 + 1.2 * i, 22.5), (17, y, 28.5 - 0.5 * i),
+                                 (17, y, z), (HEADER, LEFT, z)])
         for i, (wire, colour, dx, dy, y, z) in enumerate((
             ("GND", BLACK, 0.9, -0.9, -12.8, 72.9), ("3.3 V", RED, 0.9, 0.9, -11.2, 75.4),
             ("SDA", WHITE, -0.9, -0.9, -9.6, 78.0), ("SCL", GREEN, -0.9, 0.9, -8.0, 80.5)))
+    ],
+    "oxygen": [
+        ("cable", JACKET, COAX_DO, 14, outside(p.OXYGEN, 315, p.OXYGEN_TIP)(315)),
+        ("coax", JACKET, COAX_DO, 4, [polar(p.HOLE_R, 315, PEN_IN), polar(p.HOLE_R, 315, 18.6), (-4, -3.2, 18.6)]),
+        ("PRB", YELLOW, 1.0, 1, [(-4.7, -3.8, 18.6), (DO_PIN, -2.54, 19.6), (DO_PIN, -2.54, p.DO_Z + 1.2)]),
+        ("PGND", WHITE, 1.0, 1, [(-4.7, -2.4, 18.6), (DO_PIN, 0, 19.6), (DO_PIN, 0, p.DO_Z + 1.2)]),
+        ("3.3 V", RED, 1.0, 2, [(JST_X, jst_y(6), JST_Z), (-5, jst_y(6), 42.5), (-4.5, 2.54, 38), (-4.5, 2.54, 26),
+                                (DO_PIN, 2.54, p.DO_Z + 1.2)]),
+        ("RX", GREEN, 1.0, 0.8, [(JST_X, jst_y(5), JST_Z), (DO_PIN, jst_y(5), 41.4), (DO_PIN, -2.54, 41.4), (DO_PIN, -2.54, DO_DATA)]),
+        ("TX", BLUE, 1.0, 0.8, [(JST_X, jst_y(4), JST_Z), (DO_PIN, jst_y(4), 42.6), (DO_PIN, 0, 42.6), (DO_PIN, 0, DO_DATA)]),
+        ("GND", BLACK, 1.0, 0.8, [(JST_X, jst_y(1), JST_Z), (DO_PIN, jst_y(1), 43.8), (DO_PIN, 2.54, 43.8), (DO_PIN, 2.54, DO_DATA)]),
     ],
 }
 
@@ -158,3 +178,8 @@ def sma_plug():
     neck = pp.cyl(4.0, top + 12, top + 14.3, SMA_X, y).cut(pp.cyl(3.15, top, top + 14.3, SMA_X, y))
     sleeve = Part.makeCylinder(2.2, SMA_END - y - 3, Vector(SMA_X, y + 3, SMA_Z), Vector(0, 1, 0))
     return nut.multiFuse([body, neck, sleeve])
+
+
+def jst_plug():
+    """JST GH 6-way plug in CONN_UART1, on the back of the main board. CHECK."""
+    return pp.box(JST_X - 1.7, JST_X + 1.7, jst_y(6) - 1.8, jst_y(1) + 1.8, JST_Z, MAIN_END - p.MAIN_L + 0.2)

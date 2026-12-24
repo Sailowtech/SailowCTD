@@ -99,11 +99,10 @@ add("Top cap", cap, (0, 0, p.TUBE_LEN - p.CAP_PLUG), Rotation(Z, 135))
 bottom, top = -p.CAP_OUT, p.TUBE_LEN + p.CAP_OUT
 add("Bar30 pressure sensor", load("bar30_sensor", (0.85, 0.60, 0.15)), on_circle(p.HOLE_R, 45, bottom))
 penetrator = load("penetrator_M10", STEEL)
-for label, a in (("conductivity", 135), ("temperature", 225)):
+for label, a in (("conductivity", 135), ("temperature", 225), ("oxygen", 315)):
     add("Penetrator " + label, penetrator, on_circle(p.HOLE_R, a, bottom))
 add("Vent plug", load("vent_plug_M10", (0.80, 0.20, 0.18)), on_circle(p.HOLE_R, 45, top), UPSIDE_DOWN)
 blank = load("blank_plug_M10", STEEL)
-add("Blank plug bottom", blank, on_circle(p.HOLE_R, 315, bottom))
 for i, a in enumerate((135, 225, 315), start=1):
     if a != cables.SWITCH_ANGLE:
         add("Blank plug %d" % i, blank, on_circle(p.HOLE_R, a, top), UPSIDE_DOWN)
@@ -126,6 +125,8 @@ add("EZO tray", load("ezo_tray", ORANGE))
 add("EZO-EC on its carrier", load("ezo_ec_carrier", (0.42, 0.20, 0.58)),
     (p.CARRIER_X, p.CARRIER_Y, p.CARRIER_Z + p.CARRIER[1]), UPSIDE_DOWN)
 add("EZO-RTD circuit", load("ezo_rtd_circuit", (0.35, 0.35, 0.40)), (p.RTD_X + p.TRAY_T, p.RTD_Y, p.RTD_Z))
+add("EZO-DO circuit", load("ezo_do_circuit", (0.35, 0.35, 0.40)),
+    (p.DO_X, 0, p.DO_Z + p.EZO_SIZE[1]), Rotation(Vector(0, 1, 0), 180))
 cell = load("battery_cell_18650", (0.20, 0.45, 0.75))
 holder_z = p.BATTERY_Z + p.HOLDER_PLAY / 2
 add("Battery holder", load("battery_holder_2x18650", (0.15, 0.15, 0.17)), (p.HOLDER_X, 0, holder_z))
@@ -139,12 +140,14 @@ ring = load("probe_ring_aluminium", (0.80, 0.82, 0.85))
 for label, z in (("lower", 20.0), ("upper", 50.0)):
     add("Probe ring " + label, ring, (0, 0, z))
 for name, (d, _, a), color in (("conductivity", p.EC, (0.15, 0.45, 0.80)),
-                               ("temperature", p.TEMPERATURE, (0.80, 0.80, 0.82))):
-    add("Probe " + name, load("probe_" + name, color), on_circle(pp.probe_axis(d), a, p.PROBE_TIP))
+                               ("temperature", p.TEMPERATURE, (0.80, 0.80, 0.82)),
+                               ("oxygen", p.OXYGEN, (0.90, 0.75, 0.15))):
+    add("Probe " + name, load("probe_" + name, color), on_circle(pp.probe_axis(d), a, p.OXYGEN_TIP if name == "oxygen" else p.PROBE_TIP))
 
 # ------------------------------------------------------------------- wiring
 add("Fuse", load("fuse", (0.90, 0.90, 0.75)))
 add("SMA plug", load("sma_plug", (0.75, 0.62, 0.25)))
+add("JST GH plug", load("jst_gh_plug", (0.92, 0.90, 0.82)))
 for name, wires in cables.HARNESSES.items():
     part = load("cable_" + name, cables.JACKET)
     colours = []

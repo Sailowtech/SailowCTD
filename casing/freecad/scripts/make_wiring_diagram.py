@@ -11,7 +11,7 @@ RED, BLACK, GREEN, GREY, BLUE, ORANGE = "#d11919", "#111111", "#17913c", "#8a8a8
 fig = plt.figure(figsize=(297 / 25.4, 210 / 25.4))
 ax = fig.add_axes([0, 0, 1, 1])
 ax.set_xlim(0, 297)
-ax.set_ylim(0, 210)
+ax.set_ylim(-43, 210)
 ax.axis("off")
 
 
@@ -69,15 +69,26 @@ for y, c, a, b in ((52, GREEN, "SCL", "point 2 : SCL"), (48, GREY, "SDA", "point
                    (44, RED, "3.3 V", "point 4 : 3.3V"), (40, BLACK, "GND", "point 5 : GND")):
     wire([(58, y), (200, y)], c, a, b)
 
-ax.plot([76, 76], [32, 152.5], color="#666", lw=0.8, ls=(0, (6, 3)))
+# ------------------------------------------------------- EZO-DO, main board
+box(10, 2, 48, 24, "Sonde d'oxygène", "Atlas Scientific, câble coupé")
+box(94, -6, 44, 38, "EZO-DO", "circuit seul, fils soudés")
+wire([(58, 12), (94, 12)], ORANGE, "", "PRB (âme)")
+wire([(58, 6), (94, 6)], GREY, "", "PGND (tresse)")
+box(200, -6, 87, 38, "CONN_UART1", "carte principale (dos), JST GH 6 broches")
+for y, c, a, b in ((19, RED, "VCC", "broche 6 : 3.3V"), (13, BLACK, "GND", "broche 1 : GND"),
+                   (5, GREEN, "RX", "broche 5 : TXA"), (-1, BLUE, "TX", "broche 4 : RXA")):
+    wire([(138, y), (200, y)], c, a, b)
+
+ax.plot([76, 76], [-6, 152.5], color="#666", lw=0.8, ls=(0, (6, 3)))
 ax.text(76, 154, "passe-câbles M10 (bouchon du bas)", ha="center", fontsize=6.8, color="#444")
 
-ax.text(10, 28, "À savoir", fontsize=8.5, weight="bold", va="center")
-ax.text(10, 24.5,
-        "• À faire dans le firmware : UART de l'EZO-EC sur GPIO_4 / GPIO_5, UART de l'EZO-RTD sur GPIO_7 / GPIO_6, GPIO_1 à 1 pour alimenter les EZO, lecture de l'EZO-RTD et de la Bar30.\n"
+ax.text(10, -12, "À savoir", fontsize=8.5, weight="bold", va="center")
+ax.text(10, -15.5,
+        "• À faire dans le firmware : UART de l'EZO-EC sur GPIO_4 / GPIO_5, UART de l'EZO-RTD sur GPIO_7 / GPIO_6, GPIO_1 à 1 pour alimenter les EZO, lecture de la Bar30.\n"
         "• GPIO_1, GPIO_2 et GPIO_3 commandent les interrupteurs 3,3 V, 5 V et 12 V de la carte d'extension : ne rien brancher d'autre dessus.\n"
         "• « 12V » est la tension de la batterie : 7,4 V avec 2 piles.\n"
         "• Ne jamais relier la masse de la sonde de conductivité (côté SMA) à la masse des cartes : la carte Atlas les isole.\n"
+        "• L'EZO-DO n'est pas isolé : comparer sa mesure avec la sonde de conductivité dans l'eau, puis sans elle.\n"
         "• Couleurs indicatives : suivre les notices des capteurs. Vérifier + et − au multimètre avant de brancher.",
         fontsize=6.6, va="top", linespacing=1.45)
 fig.savefig(OUT)

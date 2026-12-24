@@ -26,7 +26,7 @@ enum sensor_bus {
 #define SENSOR_N_UART_PORTS 4   /* RS232, UART_A, UART_B, GPIO_UART */
 
 /*
- * Calibration steps, described in sensors/<sensor>.c (see ezo.c).
+ * Calibration steps, described in sensors/<sensor>.c (see ezo_ec.c).
  *   CAL_MESSAGE("text")    shows an instruction, waits for Enter (q = cancel)
  *   CAL_COMMAND("cmd")     sends the command to the sensor and shows its reply
  *   CAL_MEASURE(n)         shows n measurements (1 per second) to check stability
@@ -94,7 +94,9 @@ struct sensor_profile {
 
 extern const struct sensor_profile rinko_ft_profile;
 extern const struct sensor_profile ezo_ec_profile;
-extern const struct sensor_profile ezo_ec_uart_profile;
+extern const struct sensor_profile ezo_rtd_profile;
+extern const struct sensor_profile ezo_do_profile;
+extern const struct sensor_profile bar30_profile;
 extern const struct sensor_profile trilux_profile;
 
 /*
@@ -111,7 +113,7 @@ extern const struct sensor_profile trilux_profile;
  */
 static const struct sensor_profile *const sensors[] = {
     &rinko_ft_profile,          /* 0 : RS232 */
-    &ezo_ec_uart_profile,       /* 1 : UART_A ; I2C version: &ezo_ec_profile */
+    &ezo_ec_profile,            /* 1 : GPIO_UART ; UART or I2C: BUS in ezo_ec.c */
     
 };
 #define N_SENSORS ((int)ARRAY_SIZE(sensors))

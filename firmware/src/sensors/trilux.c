@@ -102,7 +102,7 @@ static int parse(const char *reply, float *out, size_t max)
 /* ================================================================== */
 
 /* No calibration over the serial link: .cal_steps stays empty (NULL).
- * If needed, same approach as ezo.c: CAL_MESSAGE / CAL_MEASURE / CAL_WAIT. */
+ * If needed, same approach as ezo_ec.c: CAL_MESSAGE / CAL_MEASURE / CAL_WAIT. */
 
 /* Measured quantities, in parse() order ("sensors" command) */
 static const struct sensor_field fields[OUT_COUNT] = {

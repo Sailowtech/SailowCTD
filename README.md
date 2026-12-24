@@ -66,7 +66,7 @@ sensors ──► bus (RS-232 / UART A-B / GPIO UART / I2C) ──► one acquis
 - `src/protocols/acquisition.c` — one thread per sensor, created automatically from the sensor table
 - `src/protocols/report.c` — `status` and `sensors` texts, shared by the USB console and Bluetooth
 - `src/protocols/metadata.c` — position and note of the next acquisition (`pos`, `note`)
-- `src/sensors/` — one file per sensor (`rinko_ft.c`, `ezo.c`, `ezo_uart.c`, `trilux.c`) and `sensor_profile.h`
+- `src/sensors/` — one file per sensor (`rinko_ft.c`, `ezo_ec.c`, `ezo_rtd.c`, `ezo_do.c`, `bar30.c`, `trilux.c`) and `sensor_profile.h`
 - `src/protocols/` — sensor buses, SC16IS752 driver, guided calibration, Bluetooth
 - `src/storage/` — binary log on the microSD card
 
@@ -84,6 +84,9 @@ it is how long to wait before giving up on a reply, not a property of the period
 1. Create `src/sensors/<sensor>.c` with its `struct sensor_profile` (copy an existing one).
    New files in `src/sensors/` are picked up by CMake automatically.
 2. Add it at the **end** of the `sensors[]` table in `src/sensors/sensor_profile.h`.
+
+The EZO circuits work over UART or I2C: change the `BUS` line just above the profile, at the end of their file
+(and put the circuit itself in the same mode).
 
 That is all: the number of sensors, the threads and the stacks follow from the table.
 Two sensors on the same serial port, or with the same I2C address, are detected at boot;

@@ -1,5 +1,11 @@
 /*
- * Sensor profile: Atlas Scientific EZO-EC (conductivity), I2C (address 100).
+ * Sensor profile: Atlas Scientific EZO-EC (conductivity), UART or I2C:
+ * choose with BUS at the end of the file, nothing else to change.
+ *
+ * The circuit itself must be in the same mode (green LED = UART, blue = I2C):
+ *   UART -> I2C : "tx <n> I2C,100"      (<n> = sensor number)
+ *   I2C -> UART : "tx <n> Baud,9600"
+ *   or by hand  : PGND tied to TX at power-up
  *
  * SEND      "R"
  * REPLY     "3583,1935,1.88,1.002"
@@ -8,11 +14,19 @@
  *              |     └ total dissolved solids                (ppm)
  *              └ conductivity                                (µS/cm)
  *
- * No checksum, values already in decimal: no conversion needed.
- * (The I2C status byte is removed by sensor_bus.c.)
+ * UART: "*OK" follows; only the 1st line is read, the rest is flushed before
+ *       the next request. "*..." lines are not measurements: rejected.
+ * I2C:  the status byte is removed by sensor_bus.c.
  *
- * Probe setup beforehand: K,10 (K10 probe) and C,0 (continuous mode off).
+ * Circuit setup beforehand (once, it keeps it in memory):
+ *   tx <n> C,0     UART only: stops continuous mode (otherwise 1 unrequested reading/s)
+ *   tx <n> K,10    K10 probe
  * If you disable outputs with O,TDS,0 or O,SG,0: change OUT_COUNT.
+ *
+ * Wiring (3.3 V), depending on BUS:
+ *   GPIO_UART : EZO TX -> GPIO_2 (P1.12), EZO RX -> GPIO_1 (P1.03)
+ *   UART_A    : EZO TX -> RXA, EZO RX -> TXA (CONN_UART1)
+ *   I2C       : EZO TX -> SDA, EZO RX -> SCL (CONN_SC16IS752)
  *
  * For another sensor: copy this file, then adapt its 4 parts:
  *   1. SETTINGS   2. REPLY   3. CALIBRATION   4. PROFILE
@@ -44,6 +58,9 @@ static int parse(const char *reply, float *out, size_t max)
     char text[SENSOR_LINE_MAX];
     int count = 0;
 
+    if (reply[0] == '*') {
+        return -EAGAIN;                   /* *OK, *ER...: not a measurement */
+    }
     if (max < OUT_COUNT || strlen(reply) >= sizeof(text)) {
         return -EBADMSG;
     }
@@ -83,6 +100,7 @@ static int parse(const char *reply, float *out, size_t max)
  *   Cal,low,<n>      low point:  <n> = conductivity of the solution, in µS/cm
  *   Cal,high,<n>     high point: <n> = conductivity of the solution, in µS/cm
  *   Cal,?            shows the state ("?CAL,2" = 2 points + dry)
+ * Over UART, a command answers "*OK" (or "*ER" if refused).
  */
 
 /* Your calibration solutions, in µS/cm (adapt to what you actually have) */
@@ -90,6 +108,8 @@ static int parse(const char *reply, float *out, size_t max)
 #define HIGH_SOLUTION_USCM   "80000"
 
 static const struct cal_step calibration_steps[] = {
+    CAL_COMMAND("C,0"),                 /* UART only (see CAL_SKIP): no continuous mode */
+
     /* --- Dry point ---------------------------------------------------- */
     CAL_MESSAGE("K10 probe connected. Rinse it with distilled water, dry it and leave it IN THE AIR."),
     CAL_COMMAND("Cal,clear"),
@@ -125,19 +145,30 @@ static const struct sensor_field fields[OUT_COUNT] = {
     { "Specific gravity", "SG" },
 };
 
+/* THE ONLY LINE TO CHANGE: SENSOR_BUS_I2C, or a serial port
+ * (SENSOR_BUS_GPIO_UART, SENSOR_BUS_UART_A, SENSOR_BUS_UART_B, SENSOR_BUS_RS232) */
+#define BUS    SENSOR_BUS_GPIO_UART
+
+/* The 1st calibration step does not exist in I2C mode: skipped */
+#define CAL_SKIP    ((BUS == SENSOR_BUS_I2C) ? 1 : 0)
+
 const struct sensor_profile ezo_ec_profile = {
     .name = "EZO-EC",
     .description = "Conductivity, salinity, TDS and specific gravity (Atlas Scientific EZO-EC, K10 probe)",
     .fields = fields,
     .n_fields = OUT_COUNT,
-    .bus = SENSOR_BUS_I2C,
-    .i2c_addr = 100,                 /* EZO-EC default address */
-    .i2c_wait_ms = 600,              /* measurement time of the R command */
+    .bus = BUS,
+    .baud = 9600,                    /* UART: EZO default baud rate */
+    .eol = "\r",
+    .i2c_addr = 100,                 /* I2C: default address */
+    .i2c_wait_ms = 600,              /* I2C: measurement time of the R command */
     .acq_cmd = "R",
     .acq_period_ms = 1000,
     .acq_timeout_ms = 900,           /* < acq_period_ms */
-    .reply_ms = 600,                 /* i2c_wait_ms + the read (not measured yet) */
+    /* UART: 457 ms measured (stats, 2026-12-16). I2C: not measured yet */
+    .reply_ms = (BUS == SENSOR_BUS_I2C) ? 600 : 460,
+    .build_request = NULL,           /* UART: "R" + "\r" */
     .parse = parse,
-    .cal_steps = calibration_steps,
-    .n_cal_steps = ARRAY_SIZE(calibration_steps),
+    .cal_steps = &calibration_steps[CAL_SKIP],
+    .n_cal_steps = ARRAY_SIZE(calibration_steps) - CAL_SKIP,
 };

@@ -44,13 +44,15 @@ def around(shape, angle):
     return s
 
 
-def chassis(cap_face, x_board, holes, bat_z0, bat_z1, x_bat):
+def chassis(cap_face, x_board, holes, bat_z0, bat_z1, x_bat, ezo, ezo_at):
     """One part screwed on the bottom cap: holds the boards and the battery.
 
     cap_face: z of the inner face of the cap
     x_board: x of the back face of the main board
     holes: [(y, z, kind)] mounting holes of the main board
     bat_z0, bat_z1, x_bat: ends and back face of the battery holder
+    ezo, ezo_at: size of the bare EZO-DO circuit, x of its back and z of its
+        lower edge. It lies in a pocket on the spine, pins forward.
     """
     foot_t, shelf = 5.0, 2.5
     top = bat_z1 + 3.7
@@ -78,9 +80,22 @@ def chassis(cap_face, x_board, holes, bat_z0, bat_z1, x_bat):
         if abs(y) > CH_HALF_W - 4:      # boss on the edge of the spine: tie it in
             y0, y1 = sorted((y, math.copysign(8.0, y)))
             add.append(box(CH_FACE - 1, x_board - 2.0, y0, y1, z - 3.25, z + 3.25))
+    ex, ez = ezo_at
+    half, ledge = ezo[0] / 2 + 0.2, ex - 1.6        # ledge: under the edges of the PCB
+    for i in (-1, 1):
+        y0, y1 = sorted((i * 5.0, i * (half + 1.2)))
+        add.append(box(CH_FACE - 1, ledge, y0, y1, ez - 1.2, ez + ezo[1] + 0.2))
+        y0, y1 = sorted((i * half, i * (half + 1.2)))
+        add.append(box(CH_FACE - 1, ex + 1.0, y0, y1, ez - 1.2, ez + ezo[1] + 0.2))
+    add.append(box(CH_FACE - 1, ex + 1.0, -half - 1.2, half + 1.2, ez - 1.4, ez - 0.2))
     s = add[0].multiFuse(add[1:])
 
     sub = []
+    z = ez + ezo[1] / 2                             # cable tie around the circuit and the spine
+    sub.append(box(CH_BACK - 1, CH_BACK + 1.8, -10.2, 10.2, z - 1.8, z + 1.8))
+    for i in (-1, 1):
+        y0, y1 = sorted((i * half, i * 10.2))
+        sub.append(box(CH_BACK - 1, 0, y0, y1, z - 1.8, z + 1.8))
     for a in (0, 90, 270):
         x, y = CAP_SCREW_R * math.cos(math.radians(a)), CAP_SCREW_R * math.sin(math.radians(a))
         sub += [cyl(M3_CLEAR / 2, cap_face - 1, cap_face + foot_t + 1, x, y),

@@ -30,6 +30,6 @@ for i, (na, a) in enumerate(items):
                 print("overlap %-22s %-24s %6.1f mm3 %s" % (na, nb, v, "(M10 thread)" if expected else "<---"))
 outside = Part.makeCylinder(60, 230, App.Vector(0, 0, 17)).cut(Part.makeCylinder(24, 230, App.Vector(0, 0, 17)))
 for name, s in items:
-    if name.startswith(("Chassis", "Main", "Extension", "Board", "EZO", "SMA", "Battery")):
+    if name.startswith(("Chassis", "Main", "Extension", "Board", "EZO", "SMA", "JST", "Battery")):
         print("%-28s z %6.1f..%6.1f  %s" % (name, s.BoundBox.ZMin, s.BoundBox.ZMax,
               "fits in 48 mm" if common(s, outside) < 0.01 else "TOO WIDE for 48 mm"))

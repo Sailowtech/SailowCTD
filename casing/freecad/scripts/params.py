@@ -43,6 +43,8 @@ CARRIER_X = TRAY_X + TRAY_T + 3.0   # its back face
 EZO_SIZE = (13.97, 20.16)           # bare EZO circuit (EZO-RTD)
 RTD_Y, RTD_Z = 11.2, 72.0           # its axis, its lower edge
 RTD_X = 9.0             # back of its shelf, in front of the extension board
+DO_X, DO_Z = -13.1, 20.9            # bare EZO-DO on the spine of the chassis, below the main board:
+                                    # its back (pins forward), its lower edge
 
 # Battery: two protected 18650 cells in series, in a holder MPD BK-18650-PC4
 CELL_D, CELL_LEN = 18.4, 68.5       # CHECK: XTAR 2600 mAh, 68.5 to 69.5 mm
@@ -54,4 +56,7 @@ BATTERY_Z = MAIN_END + 20.0        # room for the angled SMA plug
 # Probes: diameter, length, cradle (one of 285, 345, 45, 105, 165 degrees)
 EC = (12.0, 145.5, 105)
 TEMPERATURE = (6.0, 100.0, 165)     # CHECK
+OXYGEN = (12.0, 120.0, 285)         # Atlas lab grade, from its datasheet
+OXYGEN_HEAD = (16.0, 36.2)          # its wider end, on the cable side
 PROBE_TIP = -28.0       # just above the end of the penetrators
+OXYGEN_TIP = -20.0      # higher: both rings must hold the thin part
