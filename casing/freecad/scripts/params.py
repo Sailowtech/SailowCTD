@@ -27,22 +27,31 @@ BLANK_D, BLANK_LEN = 18.0, 16.0     # CHECK
 # Boards
 PCB_T = 1.6
 MAIN_L, EXT_L = 110.0, 66.0
-STACK_SHIFT = 57.0      # the boards share headers, 57 mm apart in KiCad
-STACK_L = STACK_SHIFT + EXT_L
+MAIN_Z = 48.0           # its lower end, leaves room for the wires
+MAIN_END = MAIN_Z + MAIN_L
+EXT_Z = 35.0            # the boards share headers, 57 mm apart in KiCad
 BOARD_GAP = 11.0        # CHECK: header + socket (8.5 + 2.5)
-BOARD_Z = 35.0          # lower end of the boards, leaves room for the wires
-STACK_X, STACK_Y = -11.3, -20.2     # centres the stack in the tube
 TERMINAL_H = 10.0       # CHECK: height of the TE 282834 terminal blocks
+STACK_X, STACK_Y = -11.3, -20.2     # its back face and its left edge
+
+# EZO circuits, on a printed tray in front of the main board
+TRAY_X, TRAY_T = 1.5, 2.5           # back of the tray, thickness
+CARRIER = (32.0, 42.0)              # Atlas isolated carrier board gen 2 (EZO-EC)
+CARRIER_HOLES = (24.0, 34.0)
+CARRIER_Y, CARRIER_Z = -5.0, 103.0  # its axis, its lower edge (SMA side up)
+CARRIER_X = TRAY_X + TRAY_T + 3.0   # its back face
+EZO_SIZE = (13.97, 20.16)           # bare EZO circuit (EZO-RTD)
+RTD_Y, RTD_Z = 11.2, 72.0           # its axis, its lower edge
+RTD_X = 9.0             # back of its shelf, in front of the extension board
 
 # Battery: two protected 18650 cells in series, in a holder MPD BK-18650-PC4
 CELL_D, CELL_LEN = 18.4, 68.5       # CHECK: XTAR 2600 mAh, 68.5 to 69.5 mm
 HOLDER_LEN, HOLDER_W, HOLDER_H = 77.7, 40.2, 21.6
 HOLDER_PLAY = 1.0
 HOLDER_X = -9.7         # its back: centred, leaves room for the pins and the ties
-BATTERY_Z = BOARD_Z + STACK_L + 14.0        # room for the plug of the main board
+BATTERY_Z = MAIN_END + 20.0        # room for the angled SMA plug
 
 # Probes: diameter, length, cradle (one of 285, 345, 45, 105, 165 degrees)
 EC = (12.0, 145.5, 105)
 TEMPERATURE = (6.0, 100.0, 165)     # CHECK
-OXYGEN = (16.0, 120.0, 285)         # CHECK
 PROBE_TIP = -28.0       # just above the end of the penetrators

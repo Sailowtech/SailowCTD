@@ -18,9 +18,14 @@ JACKET, ORANGE = (0.22, 0.22, 0.25), (0.95, 0.45, 0.10)
 WIRE, CABLE = 1.2, 5.0      # CHECK: outside diameters
 PEN_IN = p.THREAD_LEN - p.CAP_OUT           # inner end of a penetrator
 PEN_OUT = -p.CAP_OUT - p.PEN_LEN            # outer end
-MAIN_END = p.BOARD_Z + p.STACK_L            # upper end of the main board
-EZO = (3.0, 11.0, -7.0, 7.0, 108.0, 128.5)  # EZO-EC circuit, CHECK: no support yet
-FUSE = (-13.4, 3.2, 193.0, 215.0)           # x, y, lower and upper ends
+MAIN_END = p.MAIN_END
+HEADER = p.STACK_X + 2 * p.PCB_T + p.BOARD_GAP + 8.7         # end of the headers of the extension board
+SMA_X, SMA_Z = p.CARRIER_X + 2.3, p.CARRIER_Z + p.CARRIER[1] + 19.5     # cable of the angled plug, CHECK
+SMA_END = 9.0
+SIDE = 20.9                                 # y of the wires beside the extension board
+FIELD = p.EXT_Z + 0.8                       # mouth of the GPIO terminals
+LEFT = -15.7                                # y of the headers on the left edge
+FUSE = (-13.4, 3.2, 199.0, 221.0)           # x, y, lower and upper ends
 FUSE_D = 5.6
 SWITCH_ANGLE = 225
 
@@ -43,7 +48,9 @@ def main_y(kx):
     return p.STACK_Y + kx       # KiCad x -> y in the assembly
 
 
-front, back = -7.6, -13.5       # x of the connectors of the main board
+back = -13.5                    # x of the connectors on the back of the main board
+pin = p.CARRIER_X + 2.8                      # pins of the carrier board
+rows = p.RTD_Z + 1.2, p.RTD_Z + p.EZO_SIZE[1] - 1.2     # pins of the EZO-RTD
 low = MAIN_END - p.MAIN_L + 1.0             # their mouth, at its lower end
 pin_lo = p.BATTERY_Z + (p.HOLDER_LEN + p.HOLDER_PLAY) / 2 - 36.25
 pin_hi = pin_lo + 72.5
@@ -56,42 +63,44 @@ HARNESSES = {
     "battery": [
         ("series link", ORANGE, WIRE, 2, [(xp, -yp, pin_hi), (xp - 1.3, -yp, pin_hi), (xp - 1.3, yp, pin_hi), (xp, yp, pin_hi)]),
         ("+ to fuse", RED, WIRE, 2, [(xp, yp, pin_lo), (xp - 2.6, yp, pin_lo), (fx, fy, pin_lo + 6), (fx, fy, f0)]),
-        ("+ fuse to switch", RED, WIRE, 4, [(fx, fy, f1), (fx, fy, 266), (sx - 1.5, sy + 1.5, 272), (sx - 1.5, sy + 1.5, switch_in)]),
+        ("+ fuse to switch", RED, WIRE, 4, [(fx, fy, f1), (fx, fy, 270), (sx - 1.5, sy + 1.5, 276), (sx - 1.5, sy + 1.5, switch_in)]),
         ("+ switch to board", RED, WIRE, 4, [
-            (sx + 1.5, sy - 1.5, switch_in), (sx + 1.5, sy - 1.5, 268), (fx, -1.5, 260), (fx, -1.5, 166.5),
+            (sx + 1.5, sy - 1.5, switch_in), (sx + 1.5, sy - 1.5, 273), (fx, -1.5, 266), (fx, -1.5, 166.5),
             (-6.6, main_y(5.8), 164), (-6.6, main_y(5.8), MAIN_END - 0.6)]),
         ("- to board", BLACK, WIRE, 2, [
-            (xp, -yp, pin_lo), (xp - 2.6, -yp, pin_lo), (fx, -4.2, 171), (fx, -4.2, 164.5),
+            (xp, -yp, pin_lo), (xp - 2.6, -yp, pin_lo), (fx, -4.2, 177), (fx, -4.2, 164.5),
             (-6.6, main_y(3.2), 162), (-6.6, main_y(3.2), MAIN_END - 0.6)]),
-    ],
-    "oxygen": [
-        ("cable", JACKET, CABLE, 14, outside(p.OXYGEN, 326)(315)),
-        ("sheath", JACKET, CABLE, 3, [polar(p.HOLE_R, 315, PEN_IN), polar(p.HOLE_R, 315, 19)]),
-        ("V+", RED, WIRE, 3, [(9, -9, 19), (9, -9, 23), (front, main_y(10.6), 27), (front, main_y(10.6), low)]),
-        ("GND", BLACK, WIRE, 3, [(9, -11, 19), (9, -11, 21), (front, main_y(15.6), 25), (front, main_y(15.6), low)]),
-        ("CTD TX", GREEN, WIRE, 2, [(11, -11, 19), (11, -11, 23), (7, main_y(2.9), 29), (7, main_y(2.9), 35.8)]),
-        ("CTD RX", WHITE, WIRE, 2, [(11, -9, 19), (11, -9, 24), (7, main_y(5.4), 30), (7, main_y(5.4), 35.8)]),
     ],
     "conductivity": [
         ("cable", JACKET, CABLE, 14, outside(p.EC, 145)(135)),
-        ("coax", JACKET, 3.0, 5, [polar(p.HOLE_R, 135, PEN_IN), polar(p.HOLE_R, 135, 17), (-8, 8, 20), (16, 9, 30), (16, 9, 98),
-                                  (7, 3, 102), (7, 3, EZO[4])]),
-        ("3.3 V", RED, WIRE, 2, [(7, -5, EZO[4]), (7, -5, 104.5), (16, -5, 101.5), (16, -5, 31), (-4, -11, 31),
-                                 (-4, -11, 41), (back, main_y(8.4), 42), (back, main_y(8.4), low)]),
-        ("GND", BLACK, WIRE, 2, [(7, -3, EZO[4]), (7, -3, 104.5), (16, -3, 101.5), (16, -3, 31), (-3, -2, 31),
-                                 (-3, 0, 41), (back, main_y(14.6), 42), (back, main_y(14.6), low)]),
-        ("GPIO_1", GREEN, WIRE, 2, [(7, -1, EZO[4]), (7, -1, 104.5), (16, -1, 101.5), (16, -1, 33.4), (-4, 13, 33.4),
-                                    (-4, 15, 41), (back, main_y(35.3), 42), (back, main_y(35.3), low)]),
-        ("GPIO_2", BLUE, WIRE, 2, [(7, 0.6, EZO[4]), (7, 0.6, 104.5), (16, 1, 101.5), (16, 1, 31), (-4, 9, 31),
-                                   (-4, 9, 41), (back, main_y(34.0), 42), (back, main_y(34.0), low)]),
+        ("coax", JACKET, 3.0, 5, [polar(p.HOLE_R, 135, PEN_IN), polar(p.HOLE_R, 135, 18), (-8, 8.5, 23.5), (17, 9, 25), (17, 9, 110),
+                                  (SMA_X, 14.5, 124), (SMA_X, 14.5, SMA_Z), (SMA_X, SMA_END, SMA_Z)]),
+        ("3.3 V", RED, WIRE, 1.2, [(pin, p.CARRIER_Y + 5.1, 97), (pin, p.CARRIER_Y + 5.1, 95.6), (8.2, p.CARRIER_Y + 7, 95.6), (8.2, SIDE, 95.6),
+                                   (8.2, SIDE, 46.8), (8.2, 19.0, 46.8)]),
+        ("GND", BLACK, WIRE, 1.2, [(pin, p.CARRIER_Y, 97), (pin, p.CARRIER_Y, 94), (6.8, p.CARRIER_Y + 2, 94), (6.8, SIDE, 94),
+                                   (6.8, SIDE, 62.0), (6.8, 19.0, 62.0)]),
+        ("RX", GREEN, WIRE, 2, [(pin, p.CARRIER_Y - 5.1, 97), (pin, p.CARRIER_Y - 5.1, 58), (14.4, -10.1, 46), (14.4, -10.1, 28.3),
+                                (7, 17.9, 28.3), (7, 17.9, FIELD)]),
+        ("TX", BLUE, WIRE, 2, [(pin, p.CARRIER_Y - 2.5, 97), (pin, p.CARRIER_Y - 2.5, 58), (14.4, -7.5, 46), (14.4, -7.5, 30.2),
+                               (7, 15.4, 30.2), (7, 15.4, FIELD)]),
     ],
     "temperature": [
         ("cable", JACKET, CABLE, 14, outside(p.TEMPERATURE, 208)(225)),
-        ("free end", JACKET, 3.0, 3, [polar(p.HOLE_R, 225, PEN_IN), polar(p.HOLE_R, 225, 18), (-3.5, -8, 20)]),
+        ("sheath", JACKET, 4.0, 3, [polar(p.HOLE_R, 225, PEN_IN), polar(p.HOLE_R, 225, 19)]),
+        ("PRB", YELLOW, WIRE, 2, [(-9.2, -10, 19), (-9.2, -10, 22), (15.8, 2.4, 23.5), (15.8, 2.4, 46), (7.5, 4.2, 52), (7.5, 4.2, 86),
+                                  (5.5, p.RTD_Y - 2.5, 88), (5.5, p.RTD_Y - 2.5, rows[1])]),
+        ("PGND", WHITE, WIRE, 2, [(-10.8, -10, 19), (-10.8, -10, 24), (15.8, 4.2, 25.5), (15.8, 4.2, 44), (7.5, 6, 50), (7.5, 6, 78),
+                                  (5.5, p.RTD_Y, 81), (5.5, p.RTD_Y, rows[1])]),
+        ("VCC", RED, WIRE, 1.2, [(5.4, p.RTD_Y + 2.5, rows[1]), (5.4, SIDE, rows[1]), (5.4, SIDE, 49.3), (5.4, 19.0, 49.3)]),
+        ("GND", BLACK, WIRE, 1.2, [(5.5, p.RTD_Y + 2.5, rows[0]), (4.0, p.RTD_Y + 2.5, rows[0]), (4.0, SIDE, rows[0]), (4.0, SIDE, 64.6), (4.0, 19.0, 64.6)]),
+        ("RX", GREEN, WIRE, 2, [(5.5, p.RTD_Y - 2.5, rows[0]), (5.5, p.RTD_Y - 2.5, 48), (14.2, 8.7, 45), (14.2, 8.7, 32.2),
+                                (7, 10.3, 32.2), (7, 10.3, FIELD)]),
+        ("TX", BLUE, WIRE, 2, [(5.5, p.RTD_Y, rows[0]), (5.5, p.RTD_Y, 48), (14.2, 11.2, 45), (14.2, 11.2, 32.2),
+                               (7, 12.8, 32.2), (7, 12.8, FIELD)]),
     ],
     "bar30": [
-        (wire, colour, WIRE, 2, [(10 + dx, 10 + dy, PEN_IN), (10 + dx, 10 + dy, 16 + 1.7 * i), (17, y + 3, 25 + 1.7 * i),
-                                 (17, y, 32 + 1.7 * i), (17, y, z), (11.6, main_y(4.5), z)])
+        (wire, colour, WIRE, 2, [(10 + dx, 10 + dy, PEN_IN), (10 + dx, 10 + dy, 15.6 + 1.5 * i), (9.5, y, 17.5 + 1.5 * i),
+                                 (17, y, 28.5 - 0.5 * i), (17, y, z), (HEADER, LEFT, z)])
         for i, (wire, colour, dx, dy, y, z) in enumerate((
             ("GND", BLACK, 0.9, -0.9, -12.8, 72.9), ("3.3 V", RED, 0.9, 0.9, -11.2, 75.4),
             ("SDA", WHITE, -0.9, -0.9, -9.6, 78.0), ("SCL", GREEN, -0.9, 0.9, -8.0, 80.5)))
@@ -139,3 +148,13 @@ def switch():
 def fuse():
     x, y, z0, z1 = FUSE
     return pp.cyl(FUSE_D / 2, z0, z1, x, y)
+
+
+def sma_plug():
+    """Angled SMA plug crimped on the cable of the EC probe. CHECK: size."""
+    top, y = p.CARRIER_Z + p.CARRIER[1], p.CARRIER_Y
+    nut = pp.cyl(4.6, top + 4, top + 13, SMA_X, y).cut(pp.cyl(3.15, top, top + 14.3, SMA_X, y))
+    body = pp.box(SMA_X - 3.5, SMA_X + 3.5, y - 3.5, y + 3.5, top + 14.3, SMA_Z + 3.5)
+    neck = pp.cyl(4.0, top + 12, top + 14.3, SMA_X, y).cut(pp.cyl(3.15, top, top + 14.3, SMA_X, y))
+    sleeve = Part.makeCylinder(2.2, SMA_END - y - 3, Vector(SMA_X, y + 3, SMA_Z), Vector(0, 1, 0))
+    return nut.multiFuse([body, neck, sleeve])

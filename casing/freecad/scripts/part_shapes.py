@@ -1,5 +1,5 @@
 """Parts designed for the CTD casing, called by make_parts.py: the chassis and
-the spacer are 3D-printed, the probe ring is turned and
+the EZO tray are 3D-printed, the probe ring is turned and
 milled in aluminium.
 
 Every function returns a shape placed in the assembly (Z = axis of the tube,
@@ -90,7 +90,7 @@ def chassis(cap_face, x_board, holes, bat_z0, bat_z1, x_bat):
         if kind == "insert":
             sub += [Part.makeCylinder(INSERT_D / 2, INSERT_L, at, -X), Part.makeCylinder(1.6, 9.0, at, -X)]
         else:
-            sub.append(Part.makeCylinder(M3_TAP / 2, 4.5, at, -X))
+            sub.append(Part.makeCylinder(M3_TAP / 2, 8.0, at, -X))
     span = bat_z1 - bat_z0
     for z in (bat_z0 + 0.25 * span, bat_z0 + 0.75 * span):  # two cable ties
         for y in (-10, 7):
@@ -121,6 +121,73 @@ def spacer(x0, length, y, z):
     """Between the two boards, on the screw that goes through both."""
     p = Vector(x0, y, z)
     return Part.makeCylinder(3.0, length, p, X).cut(Part.makeCylinder(M3_CLEAR / 2, length, p, X))
+
+
+def ezo_tray(x_board, board_end, hole, x, t, carrier, carrier_holes, carrier_at, ezo, ezo_at):
+    """In front of the main board, above the extension board. One M3 x 20
+    countersunk screw, and a lip on the end of the board that stops it turning.
+    Carries the isolated carrier board of the EZO-EC (with its own screws) and
+    the bare EZO-RTD circuit (in a pocket, with a cable tie).
+
+    x_board, board_end: front face and upper end of the main board
+    hole: (y, z) of its upper mounting hole
+    x, t: back face and thickness of the tray
+    carrier_at: (y of the axis, z of the lower edge); ezo_at: the same and x
+    """
+    cy, cz = carrier_at
+    ey, ez, ex = ezo_at
+    left, right, front, shelf = ey - ezo[0] / 2 - 1.0, ey + ezo[0] / 2 + 1.0, x + t, ex + t
+    s = [box(x, front, cy - 15.5, 11.5, cz, cz + carrier[1]),
+         box(x, front, 5, right, cz - 0.8, cz + 12),
+         box(x, shelf, 11.6, right, cz - 0.8, cz + 3.2),        # step up to the shelf
+         box(ex, shelf, 11.6, right, ez, cz + 3.2),
+         box(ex, shelf, left, right, ez - 1.0, ez + ezo[1] + 1.0),
+         box(shelf - 0.5, shelf + 1.2, left, right, ez - 1.0, ez + ezo[1] + 1.0),
+         box(x, front, -6, 8, cz + carrier[1] - 1, board_end + 2.7),
+         box(x_board - 2.6, front, -6, 8, board_end + 0.2, board_end + 2.7)]
+    y, z = hole
+    s.append(Part.makeCylinder(3.0, x + 0.5 - x_board, Vector(x_board, y, z), X))
+    pads = [(cy + i * carrier_holes[0] / 2, cz + carrier[1] / 2 + j * carrier_holes[1] / 2)
+            for i in (-1, 1) for j in (-1, 1)]
+    s += [Part.makeCylinder(3.0, t + 3.0, Vector(x, a, b), X) for a, b in pads]
+    s = s[0].multiFuse(s[1:])
+
+    sub = [box(shelf, shelf + 5, ey - ezo[0] / 2 - 0.2, ey + ezo[0] / 2 + 0.2, ez - 0.2, ez + ezo[1] + 0.2)]
+    for b in (ez + 1.2, ez + ezo[1] - 1.2):         # its two rows of pins
+        sub.append(box(ex - 1, shelf + 1, ey - 4.5, ey + 4.5, b - 1.8, b + 1.8))
+    middle = ez + ezo[1] / 2                        # notches for the cable tie
+    for a, b in ((left - 1, left + 0.6), (right - 0.6, right + 1)):
+        sub.append(box(ex - 1, shelf + 5, a, b, middle - 1.8, middle + 1.8))
+    sub += [Part.makeCylinder(M3_CLEAR / 2, 40, Vector(x_board - 1, y, z), X),
+            Part.makeCone(M3_CLEAR / 2, 3.2, 1.7, Vector(front - 1.7, y, z), X),
+            Part.makeCylinder(3.2, 5, Vector(front, y, z), X)]
+    sub += [Part.makeCylinder(M3_TAP / 2, t + 5, Vector(x - 1, a, b), X) for a, b in pads]
+    return s.cut(sub[0].multiFuse(sub[1:])).removeSplitter()
+
+
+def ezo_circuit(width, length):
+    """Bare EZO circuit: back at x = 0, centred on y, lower edge at z = 0."""
+    s = [box(0, 1.6, -width / 2, width / 2, 0, length), box(1.6, 3.4, -4, 4, 6, 14)]
+    for z in (1.2, length - 1.2):
+        s += [box(-6, 0, y - 0.3, y + 0.3, z - 0.3, z + 0.3) for y in (-2.54, 0, 2.54)]
+    return Part.makeCompound([s[0].fuse(s[1])] + s[2:])
+
+
+def carrier_board(size, holes, ezo):
+    """Atlas isolated carrier board gen 2 with its EZO circuit, simplified:
+    back at x = 0, centred on y, lower edge at z = 0, SMA connector down."""
+    w, h = size
+    pcb = box(0, 1.6, -w / 2, w / 2, 0, h)
+    for i in (-1, 1):
+        for j in (-1, 1):
+            pcb = pcb.cut(Part.makeCylinder(1.5, 2, Vector(-0.1, i * holes[0] / 2, h / 2 + j * holes[1] / 2), X))
+    top = ezo_circuit(*ezo).Solids[0]
+    top.translate(Vector(8.6, 0, (h - ezo[1]) / 2))
+    s = [pcb, top, box(-1.0, 6.0, -5, 5, -1.7, 0), cyl(3.1, -14.2, -1.7, 2.3)]
+    s += [box(1.6, 8.6, -3.8, 3.8, z, z + 2.5) for z in (h / 2 - 10.1, h / 2 + 7.6)]
+    s += [box(1.6, 4.1, -6.4, 6.4, h - 5, h - 2.5)]
+    s += [box(2.5, 3.1, y - 0.3, y + 0.3, h - 2.5, h + 6) for y in (-5.08, -2.54, 0, 2.54, 5.08)]
+    return Part.makeCompound(s)
 
 
 def probe_axis(d):

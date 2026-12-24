@@ -43,44 +43,43 @@ wire([(168, 180), (200, 180)], RED, "", "broche 1 : +")
 wire([(58, 166), (200, 166)], BLACK, "−", "broche 2 : GND")
 ax.text(34, 171, "pile 1 (−) reliée à pile 2 (+)", ha="center", fontsize=6.5, color=ORANGE)
 
-# ------------------------------------------------------------------ RINKO FT
-box(10, 112, 48, 40, "RINKO FT", "oxygène + température")
-box(200, 134, 87, 18, "CONN_POWER1", "carte principale, JST GH 10 broches")
-box(200, 112, 87, 19, "J1", "carte d'extension, bornier")
-wire([(58, 140), (200, 140)], RED, "V+", "broche 4, 5 ou 6 : « 12V » = batterie")
-wire([(58, 136.5), (200, 136.5)], BLACK, "GND", "broche 8, 9 ou 10 : GND")
-wire([(58, 119), (200, 119)], GREEN, "RX", "borne 1 : RS232_OUT_1")
-wire([(58, 115), (200, 115)], GREY, "TX", "borne 2 : RS232_IN_1")
+# ------------------------------------------------ EZO circuits, extension board
+box(10, 122, 48, 24, "Sonde de conductivité", "Atlas Scientific, prise SMA")
+box(94, 109, 44, 41, "EZO-EC", "carte isolée Atlas")
+wire([(58, 128), (94, 128)], "#383840", "", "", 3.5)
+box(10, 78, 48, 22, "Sonde PT-1000", "température, 2 fils")
+box(94, 68, 44, 38, "EZO-RTD", "circuit seul, fils soudés")
+wire([(58, 87), (94, 87)], ORANGE, "", "PRB")
+wire([(58, 82), (94, 82)], GREY, "", "PGND")
+box(200, 112, 87, 38, "CONN_POWER1", "carte d'extension, bornier à vis 8 bornes")
+box(200, 68, 87, 38, "CONN_GPIO1", "carte d'extension, bornier à vis 9 bornes")
+wire([(138, 136), (200, 136)], RED, "VCC", "borne 1 : 3.3V_CONTROLLED")
+wire([(138, 131), (200, 131)], BLACK, "GND", "borne 7 : GND")
+wire([(138, 116), (180, 116), (180, 92), (200, 92)], GREEN, "RX", "borne 1 : GPIO_4")
+wire([(138, 112), (174, 112), (174, 87), (200, 87)], BLUE, "TX", "borne 2 : GPIO_5")
+wire([(138, 94), (156, 94), (156, 125), (200, 125)], RED, "VCC", "borne 2 : 3.3V_CONTROLLED")
+wire([(138, 89), (162, 89), (162, 120), (200, 120)], BLACK, "GND", "borne 8 : GND")
+wire([(138, 79), (200, 79)], GREEN, "RX", "borne 4 : GPIO_7")
+wire([(138, 74), (200, 74)], BLUE, "TX", "borne 3 : GPIO_6")
 
-# ---------------------------------------------------------------------- EZO
-box(10, 78, 48, 24, "Sonde de conductivité", "Atlas Scientific")
-box(94, 65, 44, 39, "Circuit EZO-EC", "dans le tube, support à créer")
-box(200, 88, 87, 16, "CONN_UART1", "carte principale, au dos, JST GH 6 broches")
-box(200, 65, 87, 21, "CONN_GPIO1", "carte principale, au dos, JST GH 12 broches")
-wire([(58, 84), (94, 84)], "#383840", "", "", 3.5)
-wire([(138, 93), (200, 93)], RED, "VCC", "broche 6 : 3.3V")
-wire([(138, 90), (200, 90)], BLACK, "GND", "broche 1 : GND")
-wire([(138, 73), (200, 73)], GREEN, "RX", "broche 1 : GPIO_1")
-wire([(138, 69), (200, 69)], BLUE, "TX", "broche 2 : GPIO_2")
-
-# -------------------------------------------------------------------- Bar30
-box(10, 34, 48, 28, "Bar30", "pression", dashed=True)
-box(200, 34, 87, 28, "CONN_SC16IS752", "carte d'extension, connecteur 5 points")
-for y, c, a, b in ((50, GREEN, "SCL", "point 2 : SCL"), (46, GREY, "SDA", "point 3 : SDA"),
-                   (42, RED, "3.3 V", "point 4 : 3.3V"), (38, BLACK, "GND", "point 5 : GND")):
+# ----------------------------------------------------------------- Bar30
+box(10, 36, 48, 28, "Bar30", "pression")
+box(200, 36, 87, 28, "CONN_SC16IS752", "carte d'extension, barrette 5 points")
+for y, c, a, b in ((52, GREEN, "SCL", "point 2 : SCL"), (48, GREY, "SDA", "point 3 : SDA"),
+                   (44, RED, "3.3 V", "point 4 : 3.3V"), (40, BLACK, "GND", "point 5 : GND")):
     wire([(58, y), (200, y)], c, a, b)
-ax.text(129, 53.5, "pas encore pris en charge par le firmware", ha="center", fontsize=7, color=ORANGE)
 
-ax.plot([76, 76], [30, 156], color="#666", lw=0.8, ls=(0, (6, 3)))
-ax.text(76, 157.5, "passe-câbles M10 (bouchon du bas)", ha="center", fontsize=6.8, color="#444")
+ax.plot([76, 76], [32, 152.5], color="#666", lw=0.8, ls=(0, (6, 3)))
+ax.text(76, 154, "passe-câbles M10 (bouchon du bas)", ha="center", fontsize=6.8, color="#444")
 
-box(10, 12, 48, 14, "Sonde de température", "pas d'entrée dans le firmware", dashed=True)
-ax.text(64, 25, "À savoir", fontsize=8.5, weight="bold", va="center")
-ax.text(64, 21.5,
-        "• Ne pas alimenter la RINKO par les bornes « 12V_CONTROLLED » : elles dépendent de GPIO_3, que le firmware n'active pas.\n"
-        "• GPIO_1 et GPIO_2 commandent aussi le 3,3 V et le 5 V « CONTROLLED » de la carte d'extension : ne rien brancher dessus.\n"
-        "• Couleurs indicatives : suivre les notices de la RINKO, de l'EZO et de la Bar30. Vérifier + et − au multimètre avant de brancher.",
-        fontsize=7, va="top", linespacing=1.5)
+ax.text(10, 28, "À savoir", fontsize=8.5, weight="bold", va="center")
+ax.text(10, 24.5,
+        "• À faire dans le firmware : UART de l'EZO-EC sur GPIO_4 / GPIO_5, UART de l'EZO-RTD sur GPIO_7 / GPIO_6, GPIO_1 à 1 pour alimenter les EZO, lecture de l'EZO-RTD et de la Bar30.\n"
+        "• GPIO_1, GPIO_2 et GPIO_3 commandent les interrupteurs 3,3 V, 5 V et 12 V de la carte d'extension : ne rien brancher d'autre dessus.\n"
+        "• « 12V » est la tension de la batterie : 7,4 V avec 2 piles.\n"
+        "• Ne jamais relier la masse de la sonde de conductivité (côté SMA) à la masse des cartes : la carte Atlas les isole.\n"
+        "• Couleurs indicatives : suivre les notices des capteurs. Vérifier + et − au multimètre avant de brancher.",
+        fontsize=6.6, va="top", linespacing=1.45)
 fig.savefig(OUT)
 if os.environ.get("CTD_PREVIEW"):
     fig.savefig(os.environ["CTD_PREVIEW"], dpi=140)

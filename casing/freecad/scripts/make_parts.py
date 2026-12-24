@@ -61,15 +61,18 @@ bat0 = p.BATTERY_Z
 
 def main_hole(kx, ky, kind):
     """Mounting hole of the main board, from its position in KiCad."""
-    return p.STACK_Y + kx, p.BOARD_Z + p.STACK_L - ky, kind
+    return p.STACK_Y + kx, p.MAIN_END - ky, kind
 
 
-chassis = pp.chassis(p.CAP_PLUG, p.STACK_X, [
-    main_hole(36.0, 93.5, "tap"), main_hole(13.0, 79.5, "insert"), main_hole(16.5, 22.5, "insert")],
+holes = [main_hole(36.0, 93.5, "tap"), main_hole(13.0, 79.5, "insert"), main_hole(16.5, 22.5, "insert")]
+chassis = pp.chassis(p.CAP_PLUG, p.STACK_X, holes,
     bat0, bat0 + p.HOLDER_LEN + p.HOLDER_PLAY, p.HOLDER_X)
 chassis.translate(Vector(0, 0, -p.CAP_PLUG))        # z = 0: face against the cap
 write_printed("chassis", chassis, pp.ON_ITS_BACK)
 write_printed("board_spacer", pp.spacer(0, p.BOARD_GAP, 0, 0), pp.ON_ITS_BACK)
+write_printed("ezo_tray", pp.ezo_tray(
+    p.STACK_X + p.PCB_T, p.MAIN_END, holes[2][:2], p.TRAY_X, p.TRAY_T, p.CARRIER, p.CARRIER_HOLES,
+    (p.CARRIER_Y, p.CARRIER_Z), p.EZO_SIZE, (p.RTD_Y, p.RTD_Z, p.RTD_X)), pp.ON_ITS_BACK)
 write("probe_ring_aluminium", pp.probe_ring())       # to be machined, twice
 
 # ------------------------------------------- bought parts, simplified shapes
@@ -80,8 +83,7 @@ write("blank_plug_M10", fitting(p.BLANK_D, p.BLANK_LEN))
 write("battery_holder_2x18650", pp.battery_holder(
     p.HOLDER_LEN, p.HOLDER_W, p.HOLDER_H, p.CELL_D, p.CELL_LEN))
 write("battery_cell_18650", pp.cyl(p.CELL_D / 2, 0, p.CELL_LEN))
-for name, (d, length, _) in (("probe_conductivity", p.EC), ("probe_temperature", p.TEMPERATURE),
-                             ("probe_oxygen", p.OXYGEN)):
+for name, (d, length, _) in (("probe_conductivity", p.EC), ("probe_temperature", p.TEMPERATURE)):
     write(name, pp.cyl(d / 2, 0, length))           # z = 0: tip
 
 T = p.TERMINAL_H
@@ -108,7 +110,9 @@ write("simplified_cap", cap)
 # ------------------------------------------------------------------- wiring
 write("switch_M10", cables.switch())
 write("fuse", cables.fuse())
-write("ezo_ec_circuit", pp.box(*cables.EZO))
+write("ezo_ec_carrier", pp.carrier_board(p.CARRIER, p.CARRIER_HOLES, p.EZO_SIZE))
+write("ezo_rtd_circuit", pp.ezo_circuit(*p.EZO_SIZE))
+write("sma_plug", cables.sma_plug())
 for name, wires in cables.HARNESSES.items():
     solids = []
     for wire, _, d, bend, points in wires:
